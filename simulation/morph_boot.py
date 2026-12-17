@@ -69,20 +69,52 @@ class MorphSystem:
             and self.power.state is PowerState.ON
         )
 
+    def diagnostics(self) -> dict:
+        """Return a structured snapshot of the current software state."""
+        next_index = len(self.started)
+        next_component = (
+            BOOT_ORDER[next_index]
+            if next_index < len(BOOT_ORDER)
+            else None
+        )
+
+        return {
+            "power_state": self.power.state.value,
+            "initialized_components": list(self.started),
+            "next_component": next_component,
+            "ready": self.ready,
+        }
+
+    def status_report(self) -> str:
+        """Return a readable status report for logs and troubleshooting."""
+        status = self.diagnostics()
+        components = status["initialized_components"]
+        component_list = ", ".join(components) if components else "none"
+        next_component = status["next_component"] or "none"
+        ready = "YES" if status["ready"] else "NO"
+
+        return (
+            "MORPH STATUS\n"
+            f"Power: {status['power_state']}\n"
+            f"Initialized: {component_list}\n"
+            f"Next component: {next_component}\n"
+            f"Ready: {ready}"
+        )
+
 
 if __name__ == "__main__":
     morph = MorphSystem()
     print("MORPH software boot simulation")
     morph.boot()
-    print("SYSTEM READY" if morph.ready else "SYSTEM NOT READY")
+    print(morph.status_report())
 
     morph.sleep()
-    print("SYSTEM SLEEPING")
+    print("\n" + morph.status_report())
     morph.wake()
-    print("SYSTEM READY" if morph.ready else "SYSTEM NOT READY")
+    print("\n" + morph.status_report())
 
     morph.shutdown()
-    print("SYSTEM OFF")
+    print("\n" + morph.status_report())
 
     morph.boot()
-    print("SYSTEM RESTARTED" if morph.ready else "RESTART FAILED")
+    print("\n" + morph.status_report())
