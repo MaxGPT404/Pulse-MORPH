@@ -27,4 +27,4 @@ jobs:
         run: python3 -m unittest discover -s tests -v
 
       - name: Run MORPH boot simulation
-        run: python3 simulation/morph_boot.py
+        run: python3 -m simulation.morph_boot
