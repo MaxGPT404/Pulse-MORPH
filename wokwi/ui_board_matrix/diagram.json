@@ -1,0 +1,182 @@
+{
+  "version": 1,
+  "author": "Pulse MORPH",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "board-esp32-s3-devkitc-1",
+      "id": "esp",
+      "top": 20,
+      "left": 20,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-membrane-keypad",
+      "id": "keypad",
+      "top": 30,
+      "left": 440,
+      "attrs": {
+        "keys": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "A",
+          "B",
+          "C",
+          "D",
+          "E",
+          "F",
+          "G"
+        ]
+      }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "extra17",
+      "top": 310,
+      "left": 450,
+      "attrs": {
+        "label": "K17",
+        "key": "Q",
+        "color": "green"
+      }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "extra18",
+      "top": 310,
+      "left": 550,
+      "attrs": {
+        "label": "K18",
+        "key": "W",
+        "color": "green"
+      }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "extra19",
+      "top": 310,
+      "left": 650,
+      "attrs": {
+        "label": "K19",
+        "key": "E",
+        "color": "green"
+      }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "extra20",
+      "top": 310,
+      "left": 750,
+      "attrs": {
+        "label": "K20",
+        "key": "R",
+        "color": "green"
+      }
+    }
+  ],
+  "connections": [
+    [
+      "keypad:R1",
+      "esp:8",
+      "green",
+      []
+    ],
+    [
+      "keypad:R2",
+      "esp:9",
+      "green",
+      []
+    ],
+    [
+      "keypad:R3",
+      "esp:10",
+      "green",
+      []
+    ],
+    [
+      "keypad:R4",
+      "esp:11",
+      "green",
+      []
+    ],
+    [
+      "keypad:C1",
+      "esp:13",
+      "blue",
+      []
+    ],
+    [
+      "keypad:C2",
+      "esp:14",
+      "blue",
+      []
+    ],
+    [
+      "keypad:C3",
+      "esp:21",
+      "blue",
+      []
+    ],
+    [
+      "keypad:C4",
+      "esp:38",
+      "blue",
+      []
+    ],
+    [
+      "extra17:1.l",
+      "esp:12",
+      "green",
+      []
+    ],
+    [
+      "extra17:2.l",
+      "esp:13",
+      "blue",
+      []
+    ],
+    [
+      "extra18:1.l",
+      "esp:12",
+      "green",
+      []
+    ],
+    [
+      "extra18:2.l",
+      "esp:14",
+      "blue",
+      []
+    ],
+    [
+      "extra19:1.l",
+      "esp:12",
+      "green",
+      []
+    ],
+    [
+      "extra19:2.l",
+      "esp:21",
+      "blue",
+      []
+    ],
+    [
+      "extra20:1.l",
+      "esp:12",
+      "green",
+      []
+    ],
+    [
+      "extra20:2.l",
+      "esp:38",
+      "blue",
+      []
+    ]
+  ]
+}
