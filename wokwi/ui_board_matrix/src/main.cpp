@@ -1,5 +1,7 @@
 #include <Arduino.h>
 
+#include "matrix_debouncer.h"
+
 // MORPH UI Board: 5x4 button-matrix scan prototype.
 // This firmware reports generic K01..K20 events over Serial.
 // It does NOT implement USB HID or control real hardware.
@@ -12,9 +14,7 @@ constexpr uint32_t SCAN_INTERVAL_MS = 2;
 const uint8_t rowPins[ROW_COUNT] = {8, 9, 10, 11, 12};
 const uint8_t columnPins[COLUMN_COUNT] = {13, 14, 21, 38};
 
-bool stableState[ROW_COUNT][COLUMN_COUNT] = {};
-bool candidateState[ROW_COUNT][COLUMN_COUNT] = {};
-uint32_t candidateSince[ROW_COUNT][COLUMN_COUNT] = {};
+MatrixDebouncer<ROW_COUNT, COLUMN_COUNT> debouncer(DEBOUNCE_MS);
 
 void printKeyEvent(uint8_t row, uint8_t column, bool pressed) {
   const uint8_t keyNumber = row * COLUMN_COUNT + column + 1;
@@ -26,6 +26,8 @@ void printKeyEvent(uint8_t row, uint8_t column, bool pressed) {
 }
 
 void scanMatrix(uint32_t now) {
+  bool rawState[ROW_COUNT][COLUMN_COUNT] = {};
+
   for (uint8_t row = 0; row < ROW_COUNT; ++row) {
     // Only the active row is driven LOW. Other rows remain high-impedance.
     pinMode(rowPins[row], OUTPUT);
@@ -33,22 +35,18 @@ void scanMatrix(uint32_t now) {
     delayMicroseconds(30);
 
     for (uint8_t column = 0; column < COLUMN_COUNT; ++column) {
-      const bool rawPressed = digitalRead(columnPins[column]) == LOW;
-
-      if (rawPressed != candidateState[row][column]) {
-        candidateState[row][column] = rawPressed;
-        candidateSince[row][column] = now;
-      } else if (
-        candidateState[row][column] != stableState[row][column] &&
-        now - candidateSince[row][column] >= DEBOUNCE_MS
-      ) {
-        stableState[row][column] = candidateState[row][column];
-        printKeyEvent(row, column, stableState[row][column]);
-      }
+      rawState[row][column] = digitalRead(columnPins[column]) == LOW;
     }
 
     pinMode(rowPins[row], INPUT);
   }
+
+  debouncer.update(
+      rawState, now,
+      [](size_t row, size_t column, bool pressed) {
+        printKeyEvent(static_cast<uint8_t>(row),
+                      static_cast<uint8_t>(column), pressed);
+      });
 }
 
 void setup() {
