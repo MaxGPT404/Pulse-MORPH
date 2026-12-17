@@ -112,3 +112,17 @@ GPIO47 предварительно зарезервирован под VBUS mon
 - Espressif ESP32-S3 Hardware Design Guidelines, разделы Power Supply и ADC: https://documentation.espressif.com/projects/esp-hardware-design-guidelines/en/latest/esp32s3/schematic-checklist.html
 - Espressif ESP-IDF USB Device Stack, раздел Self-Powered Device: https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/api-reference/peripherals/usb_device.html
 - Espressif ESP32-S3-DevKitC-1 v1.0 User Guide: https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.0.html
+
+
+## 10. Связь с питанием Compute
+
+Для общей архитектуры MORPH важно не смешивать вход питания официальной IO Board и вход самого Compute Module:
+
+- Radxa CM5 IO Board принимает 5 В или 12 В на собственный DC-разъём; производитель рекомендует 12 В для этой платы.
+- Сам модуль Radxa CM5 имеет вход VCC_SYSIN 3.6–5.2 В; для собственной carrier board Radxa рекомендует 4 В, 3 А.
+
+Следовательно, если Power Board питает официальный IO Board, нужно следовать спецификации его DC-входа. Если проектируется собственная carrier board, питание Compute рассчитывается по VCC_SYSIN модуля. 12 В нельзя подавать непосредственно на VCC_SYSIN.
+
+Источники:
+- Radxa CM5 IO Board Hardware Interface: https://docs.radxa.com/en/som/cm/cm5/hardware/hw-interface
+- Radxa CM5 module power supply: https://docs.radxa.com/en/compute-module/cm5/
