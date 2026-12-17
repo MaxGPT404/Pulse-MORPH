@@ -31,3 +31,14 @@ jobs:
 
       - name: Run MORPH boot simulation
         run: python3 -m simulation.morph_boot
+
+      - name: Install independent HID descriptor decoder
+        run: |
+          python3 -m venv /tmp/hid-tools-venv
+          /tmp/hid-tools-venv/bin/python -m pip install --disable-pip-version-check hid-tools==0.12
+
+      - name: Export draft HID descriptor
+        run: python3 -m simulation.export_hid_descriptor /tmp/morph-gamepad-report-descriptor.bin
+
+      - name: Decode HID descriptor independently
+        run: /tmp/hid-tools-venv/bin/hid-decode /tmp/morph-gamepad-report-descriptor.bin
