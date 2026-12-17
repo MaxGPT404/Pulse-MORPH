@@ -32,6 +32,36 @@ class MorphBootTests(unittest.TestCase):
         self.assertFalse(morph.ready)
         self.assertIs(morph.power.state, PowerState.OFF)
 
+    def test_system_can_sleep_and_wake(self):
+        morph = MorphSystem()
+        morph.boot()
+
+        morph.sleep()
+        self.assertFalse(morph.ready)
+        self.assertIs(morph.power.state, PowerState.SLEEP)
+
+        morph.wake()
+        self.assertTrue(morph.ready)
+        self.assertIs(morph.power.state, PowerState.ON)
+
+    def test_system_can_shut_down_completely(self):
+        morph = MorphSystem()
+        morph.boot()
+
+        morph.shutdown()
+
+        self.assertFalse(morph.ready)
+        self.assertIs(morph.power.state, PowerState.OFF)
+
+    def test_system_can_shut_down_while_sleeping(self):
+        morph = MorphSystem()
+        morph.boot()
+        morph.sleep()
+
+        morph.shutdown()
+
+        self.assertIs(morph.power.state, PowerState.OFF)
+
 
 if __name__ == "__main__":
     unittest.main()
