@@ -19,10 +19,11 @@ class HardwareAbstractionLayerTests(unittest.TestCase):
         )
         self.hal = HardwareAbstractionLayer(profile)
 
-    def test_profile_identity_is_available(self):
+    def test_profile_identity_and_version_are_available(self):
         status = self.hal.describe()
         self.assertEqual(status["profile_id"], "morph-test-board")
         self.assertEqual(status["name"], "MORPH Test Board")
+        self.assertEqual(status["profile_version"], "1.0")
 
     def test_supported_capability_is_detected(self):
         self.assertTrue(self.hal.supports(Capability.INPUT))
@@ -45,6 +46,14 @@ class HardwareAbstractionLayerTests(unittest.TestCase):
             ("input", "system_info"),
         )
 
+    def test_missing_capabilities_are_reported(self):
+        self.assertEqual(
+            self.hal.missing_capabilities(
+                (Capability.INPUT, Capability.DISPLAY)
+            ),
+            ("display",),
+        )
+
     def test_description_contains_capabilities(self):
         self.assertEqual(
             self.hal.describe()["capabilities"],
@@ -58,6 +67,18 @@ class HardwareAbstractionLayerTests(unittest.TestCase):
     def test_empty_profile_name_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "name cannot be empty"):
             HardwareProfile("test", " ", frozenset())
+
+    def test_empty_profile_version_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "version cannot be empty"):
+            HardwareProfile("test", "Test", frozenset(), profile_version=" ")
+
+    def test_non_enum_capability_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "Unknown hardware capability"):
+            HardwareProfile("test", "Test", frozenset({"mystery"}))
+
+    def test_capabilities_must_be_frozen(self):
+        with self.assertRaisesRegex(TypeError, "must be a frozenset"):
+            HardwareProfile("test", "Test", {Capability.INPUT})
 
 
 if __name__ == "__main__":
