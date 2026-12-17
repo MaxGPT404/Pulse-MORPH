@@ -45,6 +45,14 @@ class PowerManagerTests(unittest.TestCase):
         power.finish_shutdown()
         self.assertIs(power.state, PowerState.OFF)
 
+    def test_failed_boot_can_be_aborted_safely(self):
+        power = PowerManager()
+        power.power_on()
+        power.abort_boot()
+        self.assertIs(power.state, PowerState.SHUTTING_DOWN)
+        power.finish_shutdown()
+        self.assertIs(power.state, PowerState.OFF)
+
     def test_cannot_wake_when_off(self):
         power = PowerManager()
         with self.assertRaisesRegex(RuntimeError, "expected sleep"):
@@ -61,6 +69,29 @@ class PowerManagerTests(unittest.TestCase):
         power.power_on()
         with self.assertRaisesRegex(RuntimeError, "expected off"):
             power.power_on()
+
+    def test_cannot_finish_boot_when_off(self):
+        power = PowerManager()
+        with self.assertRaisesRegex(RuntimeError, "expected booting"):
+            power.finish_boot()
+
+    def test_cannot_finish_shutdown_without_shutdown(self):
+        power = PowerManager()
+        with self.assertRaisesRegex(RuntimeError, "expected shutting_down"):
+            power.finish_shutdown()
+
+    def test_cannot_shutdown_during_boot(self):
+        power = PowerManager()
+        power.power_on()
+        with self.assertRaisesRegex(RuntimeError, "Cannot shut down from booting"):
+            power.shutdown()
+
+    def test_cannot_abort_boot_when_on(self):
+        power = PowerManager()
+        power.power_on()
+        power.finish_boot()
+        with self.assertRaisesRegex(RuntimeError, "expected booting"):
+            power.abort_boot()
 
 
 if __name__ == "__main__":
