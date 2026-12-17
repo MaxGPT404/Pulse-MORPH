@@ -15,14 +15,24 @@ class MorphBootTests(unittest.TestCase):
 
     def test_components_must_start_in_order(self):
         morph = MorphSystem()
+        morph.power.power_on()
 
         with self.assertRaisesRegex(RuntimeError, "expected power"):
             morph.start("compute")
 
         self.assertEqual(morph.started, [])
 
+    def test_components_cannot_start_when_system_is_off(self):
+        morph = MorphSystem()
+
+        with self.assertRaisesRegex(RuntimeError, "unless MORPH is booting"):
+            morph.start("power")
+
+        self.assertEqual(morph.started, [])
+
     def test_unknown_component_is_rejected(self):
         morph = MorphSystem()
+        morph.power.power_on()
 
         with self.assertRaisesRegex(ValueError, "Unknown component"):
             morph.start("teleporter")
@@ -72,6 +82,7 @@ class MorphBootTests(unittest.TestCase):
         self.assertTrue(morph.ready)
         self.assertEqual(tuple(morph.started), BOOT_ORDER)
         self.assertIs(morph.power.state, PowerState.ON)
+        self.assertIsNone(morph.failed_component)
 
     def test_system_cannot_boot_while_already_running(self):
         morph = MorphSystem()
@@ -82,6 +93,24 @@ class MorphBootTests(unittest.TestCase):
 
         self.assertTrue(morph.ready)
 
+    def test_boot_failure_stops_startup_and_shuts_down(self):
+        class BrokenMorph(MorphSystem):
+            def start(self, component):
+                if component == "peripherals":
+                    raise RuntimeError("peripheral initialization error")
+                super().start(component)
+
+        morph = BrokenMorph()
+
+        with self.assertRaisesRegex(RuntimeError, "Boot failed at peripherals"):
+            morph.boot()
+
+        self.assertEqual(morph.started, ["power", "compute", "kernel"])
+        self.assertIs(morph.power.state, PowerState.OFF)
+        self.assertFalse(morph.ready)
+        self.assertEqual(morph.failed_component, "peripherals")
+        self.assertEqual(morph.boot_error, "peripheral initialization error")
+
     def test_diagnostics_show_initial_state(self):
         morph = MorphSystem()
 
@@ -90,10 +119,13 @@ class MorphBootTests(unittest.TestCase):
         self.assertEqual(status["power_state"], "off")
         self.assertEqual(status["initialized_components"], [])
         self.assertEqual(status["next_component"], "power")
+        self.assertIsNone(status["failed_component"])
+        self.assertIsNone(status["boot_error"])
         self.assertFalse(status["ready"])
 
     def test_diagnostics_show_boot_progress(self):
         morph = MorphSystem()
+        morph.power.power_on()
         morph.start("power")
         morph.start("compute")
 
@@ -122,7 +154,24 @@ class MorphBootTests(unittest.TestCase):
         self.assertIn("MORPH STATUS", report)
         self.assertIn("Power: on", report)
         self.assertIn("Next component: none", report)
+        self.assertIn("Failed component: none", report)
         self.assertIn("Ready: YES", report)
+
+    def test_status_report_shows_boot_failure(self):
+        class BrokenMorph(MorphSystem):
+            def start(self, component):
+                if component == "kernel":
+                    raise RuntimeError("kernel failed")
+                super().start(component)
+
+        morph = BrokenMorph()
+        with self.assertRaises(RuntimeError):
+            morph.boot()
+
+        report = morph.status_report()
+        self.assertIn("Failed component: kernel", report)
+        self.assertIn("Boot error: kernel failed", report)
+        self.assertIn("Ready: NO", report)
 
 
 if __name__ == "__main__":
