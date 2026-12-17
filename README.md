@@ -18,3 +18,4 @@ A modular, repairable Linux-based handheld computer and gaming platform.
 - simulation/ — проверяемые модели состояний питания, загрузки, HAL и событий UI Board.
 - tests/ — автоматические тесты этих моделей.
 - GitHub Actions MORPH Simulation автоматически проверяет синтаксис Python, запускает тесты и выполняет модель загрузки.
+- Модель UI Board включает программный debounce, deadzone, проверку времени событий и восстановление после потери связи. Параметры предварительные; физический ввод ещё не подключён.
