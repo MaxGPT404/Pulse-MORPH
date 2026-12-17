@@ -10,6 +10,8 @@ import math
 
 
 class InputDeviceState(Enum):
+    """CONNECTED means detected; READY means events may be accepted."""
+
     DISCONNECTED = "disconnected"
     CONNECTED = "connected"
     READY = "ready"
