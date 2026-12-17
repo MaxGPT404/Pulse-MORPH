@@ -55,6 +55,13 @@ class InputEventsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "finite"):
             AxisEvent("left_x", float("nan"), 0)
 
+
+    def test_connected_device_is_not_ready_for_events(self):
+        input_state = InputState()
+        input_state.set_status(InputDeviceStatus(InputDeviceState.CONNECTED))
+        with self.assertRaisesRegex(RuntimeError, "not ready: connected"):
+            input_state.apply_axis_event(AxisEvent("left_x", 0.0, 0))
+
     def test_error_status_requires_error_code(self):
         with self.assertRaisesRegex(ValueError, "requires an error code"):
             InputDeviceStatus(InputDeviceState.ERROR)
