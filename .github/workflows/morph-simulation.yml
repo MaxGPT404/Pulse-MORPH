@@ -1,28 +1,11 @@
-
 name: MORPH Simulation
 
-on:
+'on':
   workflow_dispatch:
 
 jobs:
-  morph-boot:
+  test:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Power System
-        run: echo "MORPH: Power system ON"
-
-      - name: Compute Module
-        run: echo "MORPH: Compute module initialized"
-
-      - name: Linux Boot
-        run: echo "MORPH: Linux kernel started"
-
-      - name: Pulse UI
-        run: echo "MORPH: Pulse UI launched"
-
-      - name: Peripheral Check
-        run: echo "MORPH: Peripherals initialized"
-
-      - name: System Status
-        run: echo "MORPH: SYSTEM READY"
+      - name: Start
+        run: echo "MORPH IS ALIVE"
