@@ -23,4 +23,5 @@ A modular, repairable Linux-based handheld computer and gaming platform.
 - GitHub Actions MORPH Simulation автоматически проверяет синтаксис Python, запускает тесты и выполняет модель загрузки.
 - Модель UI Board включает программный debounce, deadzone, проверку времени событий, ограничение частоты и восстановление после потери связи. Сравнение USB HID и UART предварительно склоняется к HID; физический ввод ещё не подключён.
 
-- [Предварительная карта соединений Compute и UI Board MORPH](Предварительная%20карта%20соединений%20Compute%20и%20UI%20Board%20MORPH.md) — логическая карта USB HID, питания, ADC и ограничений GPIO.\n- [Модель матрицы кнопок UI Board](wokwi/ui_board_matrix/) — проект ESP32-S3 для проверки сканирования матрицы 5×4 в Wokwi.
+- [Предварительная карта соединений Compute и UI Board MORPH](Предварительная%20карта%20соединений%20Compute%20и%20UI%20Board%20MORPH.md) — логическая карта USB HID, питания, ADC и ограничений GPIO.
+- [Модель матрицы кнопок UI Board](wokwi/ui_board_matrix/) — проект ESP32-S3 для проверки сканирования матрицы 5×4 в Wokwi.
