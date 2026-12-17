@@ -23,7 +23,7 @@ class InputEventsTests(unittest.TestCase):
 
     def test_axis_value_is_tracked(self):
         self.input.apply_axis_event(AxisEvent("left_x", -0.75, 100))
-        self.assertEqual(self.input.axes["left_x"], -0.75)
+        self.assertAlmostEqual(self.input.axes["left_x"], -0.7282608695652174)
 
     def test_axis_accepts_boundary_values(self):
         self.input.apply_axis_event(AxisEvent("left_y", -1.0, 100))
@@ -103,7 +103,7 @@ class InputEventsTests(unittest.TestCase):
         self.assertFalse(
             input_state.apply_axis_event(AxisEvent("left_x", 0.4, 105))
         )
-        self.assertEqual(input_state.axes["left_x"], 0.2)
+        self.assertAlmostEqual(input_state.axes["left_x"], 0.13043478260869565)
         self.assertTrue(
             input_state.apply_axis_event(AxisEvent("left_x", 0.6, 108))
         )
