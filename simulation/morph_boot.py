@@ -21,8 +21,13 @@ BOOT_ORDER = (
 class MorphSystem:
     started: list[str] = field(default_factory=list)
     power: PowerManager = field(default_factory=PowerManager)
+    failed_component: str | None = None
+    boot_error: str | None = None
 
     def start(self, component: str) -> None:
+        if self.power.state is not PowerState.BOOTING:
+            raise RuntimeError("Cannot initialize components unless MORPH is booting")
+
         if component not in BOOT_ORDER:
             raise ValueError(f"Unknown component: {component}")
 
@@ -43,13 +48,28 @@ class MorphSystem:
         if self.power.state is not PowerState.OFF:
             raise RuntimeError("Cannot boot unless MORPH is off")
 
-        # A previous shutdown leaves the old boot sequence in the log.
-        # Clear it so the next startup begins from the first component.
         self.started.clear()
+        self.failed_component = None
+        self.boot_error = None
 
         self.power.power_on()
-        for component in BOOT_ORDER:
-            self.start(component)
+        try:
+            for component in BOOT_ORDER:
+                self.start(component)
+        except Exception as error:
+            next_index = len(self.started)
+            self.failed_component = (
+                BOOT_ORDER[next_index]
+                if next_index < len(BOOT_ORDER)
+                else "unknown"
+            )
+            self.boot_error = str(error)
+            self.power.abort_boot()
+            self.power.finish_shutdown()
+            raise RuntimeError(
+                f"Boot failed at {self.failed_component}: {error}"
+            ) from error
+
         self.power.finish_boot()
 
     def sleep(self) -> None:
@@ -67,6 +87,7 @@ class MorphSystem:
         return (
             tuple(self.started) == BOOT_ORDER
             and self.power.state is PowerState.ON
+            and self.failed_component is None
         )
 
     def diagnostics(self) -> dict:
@@ -82,6 +103,8 @@ class MorphSystem:
             "power_state": self.power.state.value,
             "initialized_components": list(self.started),
             "next_component": next_component,
+            "failed_component": self.failed_component,
+            "boot_error": self.boot_error,
             "ready": self.ready,
         }
 
@@ -91,6 +114,7 @@ class MorphSystem:
         components = status["initialized_components"]
         component_list = ", ".join(components) if components else "none"
         next_component = status["next_component"] or "none"
+        failed_component = status["failed_component"] or "none"
         ready = "YES" if status["ready"] else "NO"
 
         return (
@@ -98,6 +122,8 @@ class MorphSystem:
             f"Power: {status['power_state']}\n"
             f"Initialized: {component_list}\n"
             f"Next component: {next_component}\n"
+            f"Failed component: {failed_component}\n"
+            f"Boot error: {status['boot_error'] or 'none'}\n"
             f"Ready: {ready}"
         )
 
