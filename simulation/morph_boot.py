@@ -1,4 +1,4 @@
-"""Minimal executable model of the MORPH boot sequence.
+"""Minimal executable model of the MORPH boot and power controls.
 
 This is a software-side prototype, not a hardware emulator.
 """
@@ -45,6 +45,16 @@ class MorphSystem:
             self.start(component)
         self.power.finish_boot()
 
+    def sleep(self) -> None:
+        self.power.sleep()
+
+    def wake(self) -> None:
+        self.power.wake()
+
+    def shutdown(self) -> None:
+        self.power.shutdown()
+        self.power.finish_shutdown()
+
     @property
     def ready(self) -> bool:
         return (
@@ -58,3 +68,11 @@ if __name__ == "__main__":
     print("MORPH software boot simulation")
     morph.boot()
     print("SYSTEM READY" if morph.ready else "SYSTEM NOT READY")
+
+    morph.sleep()
+    print("SYSTEM SLEEPING")
+    morph.wake()
+    print("SYSTEM READY" if morph.ready else "SYSTEM NOT READY")
+
+    morph.shutdown()
+    print("SYSTEM OFF")
