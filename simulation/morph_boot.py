@@ -5,6 +5,8 @@ This is a software-side prototype, not a hardware emulator.
 
 from dataclasses import dataclass, field
 
+from simulation.power_manager import PowerManager, PowerState
+
 
 BOOT_ORDER = (
     "power",
@@ -18,6 +20,7 @@ BOOT_ORDER = (
 @dataclass
 class MorphSystem:
     started: list[str] = field(default_factory=list)
+    power: PowerManager = field(default_factory=PowerManager)
 
     def start(self, component: str) -> None:
         if component not in BOOT_ORDER:
@@ -37,12 +40,17 @@ class MorphSystem:
         print(f"[OK] {component} initialized")
 
     def boot(self) -> None:
+        self.power.power_on()
         for component in BOOT_ORDER:
             self.start(component)
+        self.power.finish_boot()
 
     @property
     def ready(self) -> bool:
-        return tuple(self.started) == BOOT_ORDER
+        return (
+            tuple(self.started) == BOOT_ORDER
+            and self.power.state is PowerState.ON
+        )
 
 
 if __name__ == "__main__":
