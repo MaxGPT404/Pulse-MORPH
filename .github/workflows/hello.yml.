@@ -11,4 +11,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Say hello
-        run: echo "Pulse MORPH workflow works!"
+        run: echo " Pulse MORPH workflow works! v2"
