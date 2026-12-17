@@ -321,3 +321,41 @@ ESP32-S3 имеет USB-OTG и USB-Serial-JTAG, но они используют
 - Wokwi membrane keypad: https://docs.wokwi.com/parts/wokwi-membrane-keypad
 - Wokwi pushbutton: https://docs.wokwi.com/parts/wokwi-pushbutton
 - Wokwi diagram.json: https://docs.wokwi.com/diagram-format
+
+
+## 17. Уточнение интерфейсов Radxa CM5 IO Board
+
+По официальной таблице Radxa для 40-pin GPIO разъёма аппаратной версии v2.21 уточнены следующие группы:
+
+| Функция | Физические контакты | Примечание |
+|---|---|---|
+| Питание 3.3 В | 1, 17 | Системная линия 3.3 В IO Board |
+| Питание 5 В | 2, 4 | Линия 5 В IO Board |
+| GND | 6, 9, 14, 20, 25, 30, 34, 39 | Общая земля |
+| UART2 | 8 (TX), 10 (RX) | GPIO0_B5 / GPIO0_B6 |
+| UART3 | 11 (RX), 13 (TX) | Альтернативные функции GPIO4_A6 / GPIO4_A5 |
+| I²C7 | 3 (SDA), 5 (SCL) | GPIO3_D3 / GPIO3_D2 |
+| I²C5 | 7 (SDA), 11 (SCL) | GPIO4_A7 / GPIO4_A6 |
+| I²C3 | 13 (SDA), 15 (SCL) | GPIO4_A5 / GPIO4_A4 |
+| SPI0 | 19 (MOSI), 21 (MISO), 23 (CLK), 24 (CS0) | Контакты с альтернативными функциями I²S/PWM |
+| I²C8 | 27 (SDA), 28 (SCL) | GPIO1_D7 / GPIO1_D6 |
+| SARADC | 37 | Отдельный вход 1.8 В |
+
+**Уровни напряжения:** Radxa указывает для обычных GPIO 3.3 В и максимальное напряжение 3.63 В. SARADC_IN4 имеет максимальное напряжение 1.98 В при рабочем уровне 1.8 В. Не подключать к SARADC_IN4 сигналы 3.3 В.
+
+Это функциональная карта 40-pin разъёма IO Board. Она не заменяет полную распиновку 100-pin разъёмов Compute Module для разработки собственной carrier board.
+
+USB HID-контроллер UI Board по-прежнему подключается к отдельному USB 2.0 Host Type-A, а не через 40-pin GPIO.
+
+### Важное различие по питанию Compute
+
+- Официальная Radxa CM5 IO Board принимает питание 5 В или 12 В через свой DC-вход; Radxa рекомендует 12 В для IO Board.
+- Сам модуль Radxa CM5 имеет вход VCC_SYSIN 3.6–5.2 В; для собственной carrier board Radxa рекомендует питание 4 В, 3 А.
+
+Это разные точки питания: **12 В на вход официальной IO Board нельзя трактовать как допустимое напряжение непосредственно на VCC_SYSIN Compute Module**. При разработке собственной carrier board нужно проектировать питание по спецификации самого модуля.
+
+### Источники
+
+- Radxa CM5 Hardware Interface, 40-pin GPIO v2.21: https://docs.radxa.com/en/som/cm/cm5/hardware/hw-interface
+- Radxa CM5 IO Board V2.2 schematic: https://dl.radxa.com/cm5/io_board_v2200/radxa_cm5_io_board_v2200_schematic.pdf
+- Radxa CM5 module power supply: https://docs.radxa.com/en/compute-module/cm5/
