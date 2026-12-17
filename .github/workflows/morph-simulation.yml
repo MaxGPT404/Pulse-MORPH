@@ -6,8 +6,6 @@ name: MORPH Simulation
     paths:
       - "simulation/**"
       - "tests/**"
-      - "*.md"
-      - "**.md"
       - "wokwi/**"
       - ".github/workflows/morph-simulation.yml"
 
