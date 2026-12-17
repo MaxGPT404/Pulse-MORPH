@@ -1,6 +1,6 @@
 # Pulse MORPH
 
-Проект модульного карманного Linux-компьютера в форм-факторе портативной игровой консоли.
+A modular, repairable Linux-based handheld computer and gaming platform.
 
 ## Документация
 
