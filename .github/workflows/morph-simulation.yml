@@ -6,6 +6,8 @@ name: MORPH Simulation
     paths:
       - "simulation/**"
       - "tests/**"
+      - "*.md"
+      - "**.md"
       - ".github/workflows/morph-simulation.yml"
 
 permissions:
