@@ -359,3 +359,10 @@ USB HID-контроллер UI Board по-прежнему подключает
 - Radxa CM5 Hardware Interface, 40-pin GPIO v2.21: https://docs.radxa.com/en/som/cm/cm5/hardware/hw-interface
 - Radxa CM5 IO Board V2.2 schematic: https://dl.radxa.com/cm5/io_board_v2200/radxa_cm5_io_board_v2200_schematic.pdf
 - Radxa CM5 module power supply: https://docs.radxa.com/en/compute-module/cm5/
+
+
+## 18. Справка по разъёмам Compute Module
+
+Предварительная выборка сигналов из официальной схемы Radxa CM5 V2.21 вынесена в отдельный документ: [«Справка по разъёмам Radxa CM5 V2.21.md»](Справка%20по%20разъёмам%20Radxa%20CM5%20V2.21.md).
+
+В нём отдельно разобраны разъёмы U13A, U13B и J1. Это pinout самого Compute Module, а не 40-pin GPIO-разъём готовой IO Board. Сверка с XLSX и точной ревизией carrier board остаётся обязательной перед назначением контактов.
