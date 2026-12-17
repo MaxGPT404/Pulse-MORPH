@@ -1,0 +1,56 @@
+name: MORPH Simulation
+
+'on':
+  workflow_dispatch:
+  push:
+    paths:
+      - "simulation/**"
+      - "tests/**"
+      - "*.md"
+      - "**.md"
+      - ".github/workflows/morph-simulation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test MORPH software prototype
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Get source code
+        uses: actions/checkout@v4
+
+      - name: Check Python syntax
+        run: python3 -m compileall -q simulation tests
+
+      - name: Run automated tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Run MORPH boot simulation
+        run: python3 -m simulation.morph_boot
+
+      - name: Install independent HID descriptor decoder
+        run: |
+          python3 -m venv /tmp/hid-tools-venv
+          /tmp/hid-tools-venv/bin/python -m pip install --disable-pip-version-check hid-tools==0.12
+
+      - name: Export draft HID descriptor
+        run: python3 -m simulation.export_hid_descriptor /tmp/morph-gamepad-report-descriptor.bin
+
+      - name: Decode HID descriptor independently
+        run: /tmp/hid-tools-venv/bin/hid-decode /tmp/morph-gamepad-report-descriptor.bin | tee /tmp/morph-hid-decode.txt
+
+      - name: Verify decoded HID fields
+        run: |
+          grep -Fq 'Usage (Game Pad)' /tmp/morph-hid-decode.txt
+          grep -Fq 'Usage Maximum (16)' /tmp/morph-hid-decode.txt
+          grep -Fq 'Usage (Hat switch)' /tmp/morph-hid-decode.txt
+          grep -Fq 'Input (Data,Var,Abs,Null)' /tmp/morph-hid-decode.txt
+          grep -Fq 'Logical Minimum (-32768)' /tmp/morph-hid-decode.txt
+          grep -Fq 'Logical Maximum (32767)' /tmp/morph-hid-decode.txt
+          grep -Fq 'Usage (Z)' /tmp/morph-hid-decode.txt
+          grep -Fq 'Usage (Rz)' /tmp/morph-hid-decode.txt
+          grep -Fq 'Logical Maximum (255)' /tmp/morph-hid-decode.txt
