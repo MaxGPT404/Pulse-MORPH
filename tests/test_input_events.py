@@ -56,6 +56,95 @@ class InputEventsTests(unittest.TestCase):
             AxisEvent("left_x", float("nan"), 0)
 
 
+
+    def test_button_debounce_ignores_fast_release(self):
+        self.assertTrue(
+            self.input.apply_button_event(ButtonEvent("A", True, 100))
+        )
+        self.assertFalse(
+            self.input.apply_button_event(ButtonEvent("A", False, 110))
+        )
+        self.assertTrue(self.input.buttons["A"])
+        self.assertTrue(
+            self.input.apply_button_event(ButtonEvent("A", False, 120))
+        )
+        self.assertFalse(self.input.buttons["A"])
+
+    def test_repeated_button_state_is_ignored(self):
+        self.assertTrue(
+            self.input.apply_button_event(ButtonEvent("A", True, 100))
+        )
+        self.assertFalse(
+            self.input.apply_button_event(ButtonEvent("A", True, 150))
+        )
+
+    def test_button_timestamp_must_not_move_backwards(self):
+        self.input.apply_button_event(ButtonEvent("A", True, 100))
+        with self.assertRaisesRegex(ValueError, "moved backwards"):
+            self.input.apply_button_event(ButtonEvent("A", False, 90))
+
+    def test_axis_deadzone_suppresses_small_values(self):
+        self.input.apply_axis_event(AxisEvent("left_x", 0.05, 100))
+        self.assertEqual(self.input.axes["left_x"], 0.0)
+
+    def test_axis_deadzone_rescales_values_outside_deadzone(self):
+        self.input.apply_axis_event(AxisEvent("left_x", 0.54, 100))
+        self.assertAlmostEqual(self.input.axes["left_x"], 0.5)
+        self.input.apply_axis_event(AxisEvent("left_y", -0.54, 110))
+        self.assertAlmostEqual(self.input.axes["left_y"], -0.5)
+
+    def test_axis_rate_limit_can_reject_fast_updates(self):
+        input_state = InputState(min_axis_interval_ms=8)
+        input_state.set_status(InputDeviceStatus(InputDeviceState.READY))
+
+        self.assertTrue(
+            input_state.apply_axis_event(AxisEvent("left_x", 0.2, 100))
+        )
+        self.assertFalse(
+            input_state.apply_axis_event(AxisEvent("left_x", 0.4, 105))
+        )
+        self.assertEqual(input_state.axes["left_x"], 0.2)
+        self.assertTrue(
+            input_state.apply_axis_event(AxisEvent("left_x", 0.6, 108))
+        )
+
+    def test_axis_timestamp_must_not_move_backwards(self):
+        self.input.apply_axis_event(AxisEvent("left_x", 0.2, 100))
+        with self.assertRaisesRegex(ValueError, "moved backwards"):
+            self.input.apply_axis_event(AxisEvent("left_x", 0.3, 99))
+
+    def test_invalid_filter_settings_are_rejected(self):
+        with self.assertRaisesRegex(ValueError, "Debounce interval"):
+            InputState(debounce_ms=-1)
+        with self.assertRaisesRegex(ValueError, "Deadzone"):
+            InputState(deadzone=1.0)
+        with self.assertRaisesRegex(ValueError, "Axis update interval"):
+            InputState(min_axis_interval_ms=-1)
+
+    def test_reconnect_starts_a_fresh_input_session(self):
+        self.input.apply_button_event(ButtonEvent("A", True, 100))
+        self.input.set_status(InputDeviceStatus(InputDeviceState.DISCONNECTED))
+        self.input.set_status(InputDeviceStatus(InputDeviceState.CONNECTED))
+        self.input.set_status(InputDeviceStatus(InputDeviceState.READY))
+
+        self.assertTrue(
+            self.input.apply_button_event(ButtonEvent("A", True, 0))
+        )
+        self.assertTrue(self.input.buttons["A"])
+
+    def test_error_clears_filter_history(self):
+        self.input.apply_button_event(ButtonEvent("A", True, 100))
+        self.input.set_status(
+            InputDeviceStatus(
+                InputDeviceState.ERROR, error_code="LINK_LOST"
+            )
+        )
+        self.input.set_status(InputDeviceStatus(InputDeviceState.READY))
+
+        self.assertTrue(
+            self.input.apply_button_event(ButtonEvent("A", True, 0))
+        )
+
     def test_connected_device_is_not_ready_for_events(self):
         input_state = InputState()
         input_state.set_status(InputDeviceStatus(InputDeviceState.CONNECTED))
