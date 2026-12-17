@@ -24,6 +24,10 @@ class PowerManager:
     def finish_boot(self) -> None:
         self._transition(PowerState.BOOTING, PowerState.ON)
 
+    def abort_boot(self) -> None:
+        """Move a failed startup into the shutdown sequence."""
+        self._transition(PowerState.BOOTING, PowerState.SHUTTING_DOWN)
+
     def sleep(self) -> None:
         self._transition(PowerState.ON, PowerState.SLEEP)
 
