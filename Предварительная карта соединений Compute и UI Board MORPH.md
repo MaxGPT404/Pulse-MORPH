@@ -300,3 +300,24 @@ ESP32-S3 имеет USB-OTG и USB-Serial-JTAG, но они используют
 - Espressif ESP32-S3-DevKitC-1 v1.0 J1/J3 pin tables: https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.0.html
 - ESP-IDF USB Device documentation, включая VBUS monitoring self-powered устройств: https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/api-reference/peripherals/usb_device.html
 - Espressif ESP32-S3-DevKitC-1 v1.0 User Guide: https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.0.html
+
+
+## 16. Подготовка модели матрицы в Wokwi
+
+Подготовлен проект `wokwi/ui_board_matrix/` для предварительной проверки матрицы 5×4 на виртуальной плате ESP32-S3-DevKitC-1.
+
+- 4×4 позиции представлены компонентом membrane keypad.
+- Пятая строка из четырёх контактов собрана на отдельных виртуальных кнопках.
+- Строки: GPIO8–GPIO12.
+- Столбцы: GPIO13, GPIO14, GPIO21 и GPIO38.
+- GPIO47 пока остаётся кандидатом для отдельного контроля USB VBUS и в тесте матрицы не используется.
+
+Прошивка выводит нейтральные события K01–K20 через Serial. Это позволяет проверять сканирование и debounce, не выдавая его за готовую HID-прошивку.
+
+**Ограничения симулятора:** Wokwi поддерживает ESP32-S3 и цифровые GPIO, но документированная USB-функциональность симуляции для S3 ограничена CDC/Serial; USB HID gamepad enumeration здесь не проверяется. Встроенный компонент клавиатуры 4×4 и четыре отдельные кнопки не моделируют диоды матрицы. Поэтому ghosting, N-key rollover, электрические параметры и совместимость USB должны проверяться отдельно.
+
+Источники:
+- Wokwi ESP32 Simulation: https://docs.wokwi.com/guides/esp32
+- Wokwi membrane keypad: https://docs.wokwi.com/parts/wokwi-membrane-keypad
+- Wokwi pushbutton: https://docs.wokwi.com/parts/wokwi-pushbutton
+- Wokwi diagram.json: https://docs.wokwi.com/diagram-format
