@@ -40,6 +40,13 @@ class MorphSystem:
         print(f"[OK] {component} initialized")
 
     def boot(self) -> None:
+        if self.power.state is not PowerState.OFF:
+            raise RuntimeError("Cannot boot unless MORPH is off")
+
+        # A previous shutdown leaves the old boot sequence in the log.
+        # Clear it so the next startup begins from the first component.
+        self.started.clear()
+
         self.power.power_on()
         for component in BOOT_ORDER:
             self.start(component)
@@ -76,3 +83,6 @@ if __name__ == "__main__":
 
     morph.shutdown()
     print("SYSTEM OFF")
+
+    morph.boot()
+    print("SYSTEM RESTARTED" if morph.ready else "RESTART FAILED")
