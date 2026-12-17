@@ -148,3 +148,27 @@ UART имеет смысл оставить альтернативой, если
 - Linux Kernel Documentation: [Introduction to HID report descriptors](https://kernel.org/doc/html/latest/hid/hidintro.html)
 - Linux Kernel Documentation: [HID I/O Transport Drivers](https://www.kernel.org/doc/html/v6.16/hid/hid-transport.html)
 - Linux Kernel Documentation: [Linux Input Subsystem](https://www.kernel.org/doc/html/v6.8/input/input.html)
+
+
+## 12. Кандидат логической структуры HID Gamepad Report
+
+Для обсуждения и будущего прототипа предлагается один Input Report со следующими полями:
+
+| Поле | Представление | Назначение |
+|---|---|---|
+| Buttons | 16 бит | ABXY, Start/Select, плечевые кнопки, нажатия стиков и резерв |
+| Hat switch | 4 бита + заполнение | Восемь направлений крестовины и нейтральное положение |
+| Left X / Left Y | 2 × signed 16-bit | Левая аналоговая ось |
+| Right X / Right Y | 2 × signed 16-bit | Правая аналоговая ось |
+| Left / Right Trigger | 2 × unsigned 8-bit | Аналоговые триггеры 0…255 |
+
+Предварительный размер данных Input Report — 13 байт без поля Report ID: 2 байта кнопок + 1 байт Hat Switch/заполнения + 8 байт осей + 2 байта триггеров. Если появятся дополнительные типы отчётов, может понадобиться Report ID.
+
+Это логическая раскладка, а не готовый HID Report Descriptor. Перед реализацией нужно проверить точные Usage, logical/physical ranges, null state Hat Switch, правила упаковки битов и поведение выбранного Linux input stack.
+
+### Что можно добавить отдельными отчётами позже
+
+- Feature Report: версия прошивки UI Board, версия схемы отчёта, сведения о калибровке и диагностический код.
+- Output Report: управление индикаторами или вибрацией, если эти функции появятся в аппаратной спецификации.
+
+Не включаем эти поля в обязательный минимум первой версии, пока не определены реальные требования.
