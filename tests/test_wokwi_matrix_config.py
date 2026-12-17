@@ -43,7 +43,7 @@ class WokwiMatrixProjectTests(unittest.TestCase):
             ("keypad:C1", "esp:13"),
             ("keypad:C2", "esp:14"),
             ("keypad:C3", "esp:21"),
-            ("keypad:C4", "esp:38"),
+            ("keypad:C4", "esp:15"),
         }
         actual = {(connection[0], connection[1]) for connection in self.diagram["connections"]}
         self.assertTrue(expected.issubset(actual))
@@ -53,7 +53,7 @@ class WokwiMatrixProjectTests(unittest.TestCase):
             ("extra17:2.l", "esp:13"),
             ("extra18:2.l", "esp:14"),
             ("extra19:2.l", "esp:21"),
-            ("extra20:2.l", "esp:38"),
+            ("extra20:2.l", "esp:15"),
         }
         actual = {(connection[0], connection[1]) for connection in self.diagram["connections"]}
         self.assertTrue(expected.issubset(actual))
@@ -63,9 +63,9 @@ class WokwiMatrixProjectTests(unittest.TestCase):
         expected = set()
         for row, gpio in enumerate((8, 9, 10, 11)):
             expected.add((f"keypad:R{row + 1}", f"esp:{gpio}"))
-        for column, gpio in enumerate((13, 14, 21, 38)):
+        for column, gpio in enumerate((13, 14, 21, 15)):
             expected.add((f"keypad:C{column + 1}", f"esp:{gpio}"))
-        for index, gpio in enumerate((13, 14, 21, 38), start=17):
+        for index, gpio in enumerate((13, 14, 21, 15), start=17):
             expected.add((f"extra{index}:1.l", "esp:12"))
             expected.add((f"extra{index}:2.l", f"esp:{gpio}"))
 
@@ -78,7 +78,7 @@ class WokwiMatrixProjectTests(unittest.TestCase):
     def test_firmware_uses_same_gpio_assignment_and_debounce(self):
         for fragment in (
             "{8, 9, 10, 11, 12}",
-            "{13, 14, 21, 38}",
+            "{13, 14, 21, 15}",
             "DEBOUNCE_MS = 20",
             "SCAN_INTERVAL_MS = 2",
             "PRESS K",
