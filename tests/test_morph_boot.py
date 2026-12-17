@@ -82,6 +82,48 @@ class MorphBootTests(unittest.TestCase):
 
         self.assertTrue(morph.ready)
 
+    def test_diagnostics_show_initial_state(self):
+        morph = MorphSystem()
+
+        status = morph.diagnostics()
+
+        self.assertEqual(status["power_state"], "off")
+        self.assertEqual(status["initialized_components"], [])
+        self.assertEqual(status["next_component"], "power")
+        self.assertFalse(status["ready"])
+
+    def test_diagnostics_show_boot_progress(self):
+        morph = MorphSystem()
+        morph.start("power")
+        morph.start("compute")
+
+        status = morph.diagnostics()
+
+        self.assertEqual(status["initialized_components"], ["power", "compute"])
+        self.assertEqual(status["next_component"], "kernel")
+        self.assertFalse(status["ready"])
+
+    def test_diagnostics_show_ready_system(self):
+        morph = MorphSystem()
+        morph.boot()
+
+        status = morph.diagnostics()
+
+        self.assertEqual(status["power_state"], "on")
+        self.assertIsNone(status["next_component"])
+        self.assertTrue(status["ready"])
+
+    def test_status_report_is_readable(self):
+        morph = MorphSystem()
+        morph.boot()
+
+        report = morph.status_report()
+
+        self.assertIn("MORPH STATUS", report)
+        self.assertIn("Power: on", report)
+        self.assertIn("Next component: none", report)
+        self.assertIn("Ready: YES", report)
+
 
 if __name__ == "__main__":
     unittest.main()
