@@ -8,6 +8,7 @@ name: MORPH Simulation
       - "tests/**"
       - "*.md"
       - "**.md"
+      - "wokwi/**"
       - ".github/workflows/morph-simulation.yml"
 
 permissions:
@@ -54,3 +55,18 @@ jobs:
           grep -Fq 'Usage (Z)' /tmp/morph-hid-decode.txt
           grep -Fq 'Usage (Rz)' /tmp/morph-hid-decode.txt
           grep -Fq 'Logical Maximum (255)' /tmp/morph-hid-decode.txt
+
+  build-ui-board-firmware:
+    name: Compile ESP32-S3 UI Board matrix prototype
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Get source code
+        uses: actions/checkout@v4
+
+      - name: Install PlatformIO
+        run: python3 -m pip install --disable-pip-version-check platformio
+
+      - name: Compile candidate ESP32-S3 firmware
+        run: pio run --project-dir wokwi/ui_board_matrix
