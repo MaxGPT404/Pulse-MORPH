@@ -62,6 +62,26 @@ class MorphBootTests(unittest.TestCase):
 
         self.assertIs(morph.power.state, PowerState.OFF)
 
+    def test_system_can_restart_after_shutdown(self):
+        morph = MorphSystem()
+        morph.boot()
+        morph.shutdown()
+
+        morph.boot()
+
+        self.assertTrue(morph.ready)
+        self.assertEqual(tuple(morph.started), BOOT_ORDER)
+        self.assertIs(morph.power.state, PowerState.ON)
+
+    def test_system_cannot_boot_while_already_running(self):
+        morph = MorphSystem()
+        morph.boot()
+
+        with self.assertRaisesRegex(RuntimeError, "unless MORPH is off"):
+            morph.boot()
+
+        self.assertTrue(morph.ready)
+
 
 if __name__ == "__main__":
     unittest.main()
