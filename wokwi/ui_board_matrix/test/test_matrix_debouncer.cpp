@@ -57,6 +57,27 @@ int main() {
   assert(events[2].row == 0 && events[2].column == 1);
   assert(events[3].row == 4 && events[3].column == 3);
 
+  // Every one of the 20 matrix positions can report an independent transition.
+  MatrixDebouncer<5, 4> all_keys(1);
+  bool all_pressed[5][4];
+  for (size_t row = 0; row < 5; ++row) {
+    for (size_t column = 0; column < 4; ++column) {
+      all_pressed[row][column] = true;
+    }
+  }
+  std::vector<KeyEvent> all_events;
+  const auto collect_all = [&all_events](size_t row, size_t column, bool pressed) {
+    all_events.push_back({row, column, pressed});
+  };
+  all_keys.update(all_pressed, 500, collect_all);
+  all_keys.update(all_pressed, 501, collect_all);
+  assert(all_events.size() == 20);
+  for (size_t index = 0; index < all_events.size(); ++index) {
+    assert(all_events[index].row == index / 4);
+    assert(all_events[index].column == index % 4);
+    assert(all_events[index].pressed);
+  }
+
   // Unsigned elapsed-time arithmetic must survive a 32-bit timer rollover.
   MatrixDebouncer<1, 1> rollover(20);
   bool rollover_raw[1][1] = {{true}};
