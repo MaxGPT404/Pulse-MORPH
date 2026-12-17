@@ -22,7 +22,7 @@
 4. Нажимать клавиши на виртуальной клавиатуре и кнопки K17–K20.
 5. В Serial Monitor должны появляться сообщения PRESS и RELEASE.
 
-Для Wokwi в браузере можно создать новый проект ESP32-S3: https://wokwi.com/projects/new/esp32-s3. Скопировать содержимое `src/main.cpp` в `sketch.ino`, а `diagram.json` перенести в одноимённый файл проекта.
+Для Wokwi в браузере можно создать новый проект ESP32-S3: https://wokwi.com/projects/new/esp32-s3. Перенести `diagram.json` в одноимённый файл проекта, содержимое `src/main.cpp` в `sketch.ino`, а содержимое `src/matrix_debouncer.h` добавить в отдельный файл `matrix_debouncer.h`. Оба исходных файла нужны: прошивка подключает общий модуль debounce через include.
 
 ## Что эта модель проверяет
 
