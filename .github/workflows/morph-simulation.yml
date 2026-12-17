@@ -2,10 +2,29 @@ name: MORPH Simulation
 
 'on':
   workflow_dispatch:
+  push:
+    paths:
+      - "simulation/**"
+      - "tests/**"
+      - ".github/workflows/morph-simulation.yml"
+
+permissions:
+  contents: read
 
 jobs:
   test:
+    name: Test MORPH software prototype
     runs-on: ubuntu-latest
+
     steps:
-      - name: Start
-        run: echo "MORPH IS ALIVE"
+      - name: Get source code
+        uses: actions/checkout@v4
+
+      - name: Check Python syntax
+        run: python3 -m compileall -q simulation tests
+
+      - name: Run automated tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Run MORPH boot simulation
+        run: python3 simulation/morph_boot.py
