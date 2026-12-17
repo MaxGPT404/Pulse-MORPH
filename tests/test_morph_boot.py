@@ -1,6 +1,7 @@
 import unittest
 
 from simulation.morph_boot import BOOT_ORDER, MorphSystem
+from simulation.power_manager import PowerState
 
 
 class MorphBootTests(unittest.TestCase):
@@ -10,6 +11,7 @@ class MorphBootTests(unittest.TestCase):
 
         self.assertTrue(morph.ready)
         self.assertEqual(tuple(morph.started), BOOT_ORDER)
+        self.assertIs(morph.power.state, PowerState.ON)
 
     def test_components_must_start_in_order(self):
         morph = MorphSystem()
@@ -24,6 +26,11 @@ class MorphBootTests(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "Unknown component"):
             morph.start("teleporter")
+
+    def test_system_is_not_ready_before_boot(self):
+        morph = MorphSystem()
+        self.assertFalse(morph.ready)
+        self.assertIs(morph.power.state, PowerState.OFF)
 
 
 if __name__ == "__main__":
