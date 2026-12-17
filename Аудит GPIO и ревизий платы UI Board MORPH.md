@@ -31,7 +31,7 @@
 | C3 | GPIO21 | GPIO21 |
 | C4 | GPIO38 | GPIO15 |
 
-GPIO15 используется только как временный кандидат. Это не утверждение, что он уже окончательно свободен на любой плате или модуле ESP32-S3. Перед проектированием UI Board необходимо сверить точный SKU модуля, схему платы и все внешние цепи.
+GPIO15 присутствует на гребёнке J1 как контакт 8 и указан в таблицах как GPIO15 на обеих документированных ревизиях DevKitC-1. У него есть альтернативные функции U0RTS, ADC2_CH4 и XTAL_32K_P; это мультиплексируемые функции, поэтому при назначении GPIO15 нужно не использовать эти функции одновременно. GPIO15 используется только как временный кандидат. Это не утверждение, что он уже окончательно свободен на любой плате или модуле ESP32-S3. Перед проектированием UI Board необходимо сверить точный SKU модуля, схему платы и все внешние цепи.
 
 Обновлены:
 - прошивка `wokwi/ui_board_matrix/src/main.cpp`;
@@ -60,7 +60,7 @@ Wokwi используется для проверки логики сканир
 ## 5. Официальные источники
 
 - [Espressif ESP32-S3-DevKitC-1 User Guide](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide.html) — различия первоначальной ревизии и v1.1, таблицы контактов и функции GPIO.
-- [Espressif ESP32-S3-DevKitC-1 v1.1, ESP-IDF Hardware Reference](https://docs.espressif.com/projects/esp-idf/en/v5.3/esp32s3/hw-reference/esp32s3/user-guide-devkitc-1.html) — GPIO38 и встроенный RGB LED.
+- [Espressif ESP32-S3-DevKitC-1 v1.1, ESP-IDF Hardware Reference](https://docs.espressif.com/projects/esp-idf/en/v5.3/esp32s3/hw-reference/esp32s3/user-guide-devkitc-1.html) — GPIO38 и встроенный RGB LED; таблица J1 показывает GPIO15 на контакте 8 и его альтернативные функции.
 - [Radxa CM5 Hardware Interface](https://docs.radxa.com/en/som/cm/cm5/hardware/hw-interface) — официальная таблица 40-pin интерфейса IO Board v2.21.
 - [Radxa CM5 Download Resources](https://docs.radxa.com/en/som/cm/cm5/download) — отдельные материалы модуля CM5 V2.21 и IO Board V2.2.
 
