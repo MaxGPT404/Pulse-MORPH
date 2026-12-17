@@ -56,6 +56,21 @@ jobs:
           grep -Fq 'Usage (Rz)' /tmp/morph-hid-decode.txt
           grep -Fq 'Logical Maximum (255)' /tmp/morph-hid-decode.txt
 
+  test-ui-board-matrix-logic:
+    name: Test shared UI Board matrix debounce logic
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Get source code
+        uses: actions/checkout@v4
+
+      - name: Compile host-side matrix tests
+        run: g++ -std=c++17 -Wall -Wextra -Werror -pedantic wokwi/ui_board_matrix/test/test_matrix_debouncer.cpp -o /tmp/test-matrix-debouncer
+
+      - name: Run host-side matrix tests
+        run: /tmp/test-matrix-debouncer
+
   build-ui-board-firmware:
     name: Compile ESP32-S3 UI Board matrix prototype
     runs-on: ubuntu-latest
