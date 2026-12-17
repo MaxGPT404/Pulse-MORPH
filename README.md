@@ -11,6 +11,7 @@ A modular, repairable Linux-based handheld computer and gaming platform.
 - [Выбор базовой Linux-платформы MORPH](Выбор%20базовой%20Linux-платформы%20MORPH.md) — сравнение Buildroot и готовых образов производителей.
 - [Спецификация UI Board MORPH](Спецификация%20UI%20Board%20MORPH.md) — логические требования к физическому управлению и обмену событиями.
 - Черновой HID Report Descriptor реализован в `simulation/hid_report.py`; проверки упаковки находятся в `tests/test_hid_report.py`.
+- `simulation/export_hid_descriptor.py` экспортирует дескриптор для независимого разбора `hid-decode` из `hid-tools` в GitHub Actions.
 - [Работяги.md](Работяги.md/) — рабочая директория Codex и проектной документации.
 
 
