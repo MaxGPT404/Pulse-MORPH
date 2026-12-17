@@ -12,7 +12,7 @@ constexpr uint32_t DEBOUNCE_MS = 20;
 constexpr uint32_t SCAN_INTERVAL_MS = 2;
 
 const uint8_t rowPins[ROW_COUNT] = {8, 9, 10, 11, 12};
-const uint8_t columnPins[COLUMN_COUNT] = {13, 14, 21, 38};
+const uint8_t columnPins[COLUMN_COUNT] = {13, 14, 21, 15};
 
 MatrixDebouncer<ROW_COUNT, COLUMN_COUNT> debouncer(DEBOUNCE_MS);
 
