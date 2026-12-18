@@ -1,5 +1,6 @@
 //! Mode-aware routing from semantic input actions to MORPH consumers.
 
+use crate::app_session::{ApplicationSession, ApplicationSessionState};
 use crate::input_mapping::SemanticInputEvent;
 use crate::mode::UiMode;
 
@@ -11,9 +12,9 @@ pub enum ActionTarget {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct ActionRoutingContext {
+pub struct ActionRoutingContext<'a> {
     pub mode: UiMode,
-    pub foreground_application_active: bool,
+    pub foreground_application: Option<&'a ApplicationSession>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -36,7 +37,7 @@ pub trait RoutedActionSink {
 }
 
 pub fn route_semantic_event<'a>(
-    context: ActionRoutingContext,
+    context: ActionRoutingContext<'_>,
     event: SemanticInputEvent<'a>,
 ) -> Result<RoutedSemanticEvent<'a>, RoutingError> {
     let action_id = match event {
@@ -52,7 +53,7 @@ pub fn route_semantic_event<'a>(
             if context.mode != UiMode::ConsoleGame {
                 return Err(RoutingError::WrongMode);
             }
-            if !context.foreground_application_active {
+            if !context.foreground_application.is_some_and(|session| session.state == ApplicationSessionState::Running && session.application.supports(context.mode)) {
                 return Err(RoutingError::NoForegroundApplication);
             }
             ActionTarget::ForegroundApplication
@@ -89,16 +90,22 @@ mod tests {
         dispatch_routed_event, route_semantic_event, ActionRoutingContext, ActionTarget,
         RoutedActionSink, RoutedSemanticEvent, RoutingError,
     };
+    use crate::app_session::{ApplicationDescriptor, ApplicationSession};
     use crate::input_mapping::SemanticInputEvent;
     use crate::mode::UiMode;
 
-    fn context(mode: UiMode, foreground_application_active: bool) -> ActionRoutingContext {
-        ActionRoutingContext {
-            mode,
-            foreground_application_active,
-        }
+    fn context(mode: UiMode, active: bool) -> ActionRoutingContext<'static> {
+        let application = if active {
+            Some(Box::leak(Box::new(ApplicationSession {
+                application: ApplicationDescriptor {
+                    app_id: "test-app".into(),
+                    supported_modes: vec![UiMode::ConsoleGame, UiMode::Computer],
+                },
+                state: ApplicationSessionState::Running,
+            })) as &'static ApplicationSession)
+        } else { None };
+        ActionRoutingContext { mode, foreground_application: application }
     }
-
     #[test]
     fn system_and_shell_actions_have_dedicated_targets() {
         assert_eq!(
