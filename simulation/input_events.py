@@ -228,6 +228,26 @@ class InputState:
         self._axis_timestamps.clear()
         self._trigger_timestamps.clear()
 
+    def diagnostics(self) -> dict[str, object]:
+        """Return a structured snapshot without inventing physical-device data."""
+        return {
+            "state": self.status.state.value,
+            "error_code": self.status.error_code,
+            "message": self.status.message,
+            "buttons": dict(sorted(self.buttons.items())),
+            "active_buttons": sorted(
+                button_id for button_id, pressed in self.buttons.items() if pressed
+            ),
+            "axes": dict(sorted(self.axes.items())),
+            "triggers": dict(sorted(self.triggers.items())),
+            "filters": {
+                "debounce_ms": self.debounce_ms,
+                "deadzone": self.deadzone,
+                "min_axis_interval_ms": self.min_axis_interval_ms,
+                "min_trigger_interval_ms": self.min_trigger_interval_ms,
+            },
+        }
+
     def _require_ready(self) -> None:
         if self.status.state is not InputDeviceState.READY:
             raise RuntimeError(
