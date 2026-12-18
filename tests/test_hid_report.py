@@ -53,6 +53,29 @@ class HidReportTests(unittest.TestCase):
             pack_gamepad_report(0, HAT_NEUTRAL, (0, 0, 0, 0), (0, 0)),
         )
 
+    def test_reconnect_report_does_not_replay_stale_controls(self):
+        state = InputState(deadzone=0.0)
+        state.set_status(InputDeviceStatus(InputDeviceState.READY))
+        state.apply_button_event(ButtonEvent("A", True, 100))
+        state.apply_axis_event(AxisEvent("lx", 0.9, 100))
+        state.apply_trigger_event(TriggerEvent("lt", 1.0, 100))
+
+        state.set_status(InputDeviceStatus(InputDeviceState.DISCONNECTED))
+        with self.assertRaisesRegex(RuntimeError, "must be READY"):
+            build_gamepad_report(
+                state, {"A": 0}, ("lx", "ly", "rx", "ry"), ("lt", "rt")
+            )
+
+        state.set_status(InputDeviceStatus(InputDeviceState.CONNECTED))
+        state.set_status(InputDeviceStatus(InputDeviceState.READY))
+        report = build_gamepad_report(
+            state, {"A": 0}, ("lx", "ly", "rx", "ry"), ("lt", "rt")
+        )
+        self.assertEqual(
+            report,
+            pack_gamepad_report(0, HAT_NEUTRAL, (0, 0, 0, 0), (0, 0)),
+        )
+
     def test_logical_input_requires_ready_device(self):
         with self.assertRaisesRegex(RuntimeError, "must be READY"):
             build_gamepad_report(
