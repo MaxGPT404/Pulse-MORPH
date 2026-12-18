@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "profile_id": "morph-generic-example",
+  "name": "Generic example, not a physical layout",
+  "button_bindings": [
+    {
+      "mode": "console_game",
+      "input_id": "BTN_1",
+      "action_id": "ui.confirm"
+    },
+    {
+      "mode": "computer",
+      "input_id": "BTN_1",
+      "action_id": "ui.enter"
+    }
+  ],
+  "axis_bindings": [
+    {
+      "mode": "console_game",
+      "axis_id": "STICK_LEFT_X",
+      "action_id": "game.move_x",
+      "invert": false
+    },
+    {
+      "mode": "computer",
+      "axis_id": "STICK_LEFT_X",
+      "action_id": "pointer.move_x",
+      "invert": false
+    }
+  ],
+  "trigger_bindings": []
+}
