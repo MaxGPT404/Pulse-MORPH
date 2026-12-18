@@ -25,6 +25,15 @@ class SlintPrototypeManifestTests(unittest.TestCase):
         self.assertIn('mode_label: "CONSOLE / GAME"', ui)
         self.assertIn("TouchArea", ui)
 
+    def test_rust_loads_the_shared_json_input_profile(self):
+        manifest = (PROJECT / "Cargo.toml").read_text(encoding="utf-8")
+        source = (PROJECT / "src" / "main.rs").read_text(encoding="utf-8")
+        loader = (PROJECT / "src" / "input_mapping.rs").read_text(encoding="utf-8")
+        self.assertIn('serde_json = "1"', manifest)
+        self.assertIn("InputMappingProfile::from_json", source)
+        self.assertIn("morph-generic-example.json", source + loader)
+        self.assertIn("Unsupported input mapping schema version", loader)
+
     def test_rust_routes_semantic_action_and_runs_window(self):
         source = (PROJECT / "src" / "main.rs").read_text(encoding="utf-8")
         mode = (PROJECT / "src" / "mode.rs").read_text(encoding="utf-8")
