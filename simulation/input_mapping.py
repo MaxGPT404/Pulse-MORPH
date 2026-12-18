@@ -106,6 +106,32 @@ class InputMappingProfile:
                     f"Duplicate {label} action binding in the same UI mode"
                 )
 
+        # Binding order has no semantic meaning; keep profiles canonical.
+        object.__setattr__(
+            self,
+            "button_bindings",
+            tuple(sorted(
+                self.button_bindings,
+                key=lambda item: (item.mode.value, item.input_id),
+            )),
+        )
+        object.__setattr__(
+            self,
+            "axis_bindings",
+            tuple(sorted(
+                self.axis_bindings,
+                key=lambda item: (item.mode.value, item.axis_id),
+            )),
+        )
+        object.__setattr__(
+            self,
+            "trigger_bindings",
+            tuple(sorted(
+                self.trigger_bindings,
+                key=lambda item: (item.mode.value, item.trigger_id),
+            )),
+        )
+
     @classmethod
     def from_dict(cls, data: Mapping[str, object]) -> "InputMappingProfile":
         """Load a strict version-1 JSON-compatible mapping profile."""
