@@ -75,7 +75,7 @@ Power Board нельзя проектировать по условным зна
 
 Предварительные линии DevKitC-1 v1.0:
 - ADC1: GPIO1, GPIO2, GPIO7, GPIO4, GPIO5, GPIO6;
-- матрица: GPIO8–GPIO12 и GPIO13, GPIO14, GPIO21, GPIO38;
+- матрица: GPIO8–GPIO12 и GPIO13, GPIO14, GPIO21, GPIO15;
 - контроль USB VBUS: кандидат GPIO47;
 - USB D−/D+: GPIO19/GPIO20.
 
