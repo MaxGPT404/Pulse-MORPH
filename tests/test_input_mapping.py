@@ -30,7 +30,7 @@ class InputMappingTests(unittest.TestCase):
 
         profile = InputMappingProfile.from_dict(data)
         self.assertEqual(profile.profile_id, "morph-generic-example")
-        self.assertEqual(len(profile.button_bindings), 2)
+        self.assertEqual(len(profile.button_bindings), 4)
         self.assertEqual(len(profile.axis_bindings), 2)
 
     def setUp(self):
