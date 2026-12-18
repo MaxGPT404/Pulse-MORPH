@@ -1,4 +1,4 @@
-"""Strict Rust-side loader for versioned MORPH input mapping profiles."""
+//! Strict Rust-side loader for versioned MORPH input mapping profiles.
 
 use crate::mode::UiMode;
 use serde::Deserialize;
