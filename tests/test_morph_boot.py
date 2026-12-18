@@ -62,6 +62,11 @@ class MorphBootTests(unittest.TestCase):
 
         self.assertFalse(morph.ready)
         self.assertIs(morph.power.state, PowerState.OFF)
+        status = morph.diagnostics()
+        self.assertEqual(status["initialized_components"], [])
+        self.assertEqual(status["next_component"], "power")
+        self.assertIsNone(status["failed_component"])
+        self.assertIsNone(status["boot_error"])
 
     def test_system_can_shut_down_while_sleeping(self):
         morph = MorphSystem()
