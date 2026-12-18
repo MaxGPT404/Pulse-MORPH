@@ -50,3 +50,4 @@ A modular, repairable Linux-based handheld computer and gaming platform.
 - [Модель жизненного цикла приложений](simulation/app_sessions.py) — состояния foreground-сессии и правила совместимости режимов.
 - [Общая диагностика MORPH](simulation/morph_diagnostics.py) — объединённый снимок состояния системы, UI, приложения и ввода.
 - [Выбор GUI toolkit MORPH](Выбор%20GUI%20toolkit%20MORPH.md) — сравнение Slint, Qt Quick и GTK 4 для embedded Linux.
+- [Спецификация семантического ввода MORPH](Спецификация%20семантического%20ввода%20MORPH.md) — отображение кнопок, стиков и триггеров в действия UI и игр.
