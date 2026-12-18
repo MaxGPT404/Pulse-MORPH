@@ -1,7 +1,7 @@
 export component MainWindow inherits Window {
     in-out property <string> mode_label: "CONSOLE / GAME";
     in-out property <string> profile_label: "not loaded";
-    callback semantic_action_requested(string action_id);
+    callback semantic_action_requested(string);
 
     title: "Pulse MORPH";
     width: 720px;
