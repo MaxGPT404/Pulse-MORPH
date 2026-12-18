@@ -21,6 +21,7 @@ pub enum InputValue {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[allow(dead_code)] // DeviceError и BackendError являются частью контракта для будущего Linux backend.
 pub enum AdapterEvent {
     DeviceConnected(DeviceDescriptor),
     Input {
@@ -197,7 +198,8 @@ mod tests {
         ).unwrap();
         adapter.disconnect(DeviceId(7)).unwrap();
         assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceConnected(_))));
-        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::Input { .. })));
+        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::Input { value: InputValue::Button { pressed: true, .. }, .. })));
+        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::Input { value: InputValue::Button { pressed: false, .. }, .. })));
         assert_eq!(adapter.poll_event(), Some(AdapterEvent::DeviceDisconnected { device_id: DeviceId(7) }));
         assert_eq!(adapter.input(
             DeviceId(7), Duration::from_millis(20),
@@ -270,6 +272,10 @@ mod tests {
             DeviceId(7), Duration::from_millis(3),
             InputValue::Trigger { trigger_id: "LT".into(), value: 0.4 },
         ).unwrap();
+        // Drain the original input events; the following queue must contain only resets + disconnect.
+        for _ in 0..3 {
+            assert!(matches!(adapter.poll_event(), Some(AdapterEvent::Input { .. })));
+        }
         adapter.disconnect(DeviceId(7)).unwrap();
 
         let mut resets = Vec::new();
