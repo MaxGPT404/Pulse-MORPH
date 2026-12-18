@@ -1,4 +1,6 @@
+import json
 import unittest
+from pathlib import Path
 
 from simulation.input_events import (
     AxisEvent,
@@ -18,6 +20,19 @@ from simulation.ui_modes import UIMode
 
 
 class InputMappingTests(unittest.TestCase):
+    def test_repository_example_profile_loads_through_the_schema(self):
+        root = Path(__file__).resolve().parents[1]
+        example_path = (
+            root / "hardware" / "input-mappings" / "morph-generic-example.json"
+        )
+        with example_path.open(encoding="utf-8") as file:
+            data = json.load(file)
+
+        profile = InputMappingProfile.from_dict(data)
+        self.assertEqual(profile.profile_id, "morph-generic-example")
+        self.assertEqual(len(profile.button_bindings), 2)
+        self.assertEqual(len(profile.axis_bindings), 2)
+
     def setUp(self):
         self.input = InputState()
         self.input.set_status(InputDeviceStatus(InputDeviceState.READY))
