@@ -62,6 +62,10 @@ def pack_gamepad_report(
     if not 0 <= hat <= HAT_NEUTRAL:
         raise ValueError("Hat must be between 0 and 8")
 
+    if not isinstance(axes, Sequence) or isinstance(axes, (str, bytes)):
+        raise TypeError("Axes must be a sequence of integers")
+    if not isinstance(triggers, Sequence) or isinstance(triggers, (str, bytes)):
+        raise TypeError("Triggers must be a sequence of integers")
     if len(axes) != 4:
         raise ValueError("Exactly four axes are required")
     if len(triggers) != 2:
