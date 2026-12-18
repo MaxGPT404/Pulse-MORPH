@@ -1,6 +1,6 @@
 //! Mode-aware routing from semantic input actions to MORPH consumers.
 
-use crate::app_session::{ApplicationSession, ApplicationSessionState};
+use crate::app_session::ApplicationSession;
 use crate::input_mapping::SemanticInputEvent;
 use crate::mode::UiMode;
 
