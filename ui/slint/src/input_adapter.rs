@@ -1,6 +1,6 @@
 //! Platform-neutral contract and deterministic fake for input backends.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::Duration;
 use crate::input_mapping::NormalizedInputEvent;
 
@@ -69,6 +69,7 @@ pub trait InputAdapter {
 #[derive(Default)]
 pub struct FakeInputAdapter {
     connected: HashSet<DeviceId>,
+    active_inputs: HashMap<DeviceId, HashMap<String, InputValue>>,
     last_timestamp: std::collections::HashMap<DeviceId, Duration>,
     events: VecDeque<AdapterEvent>,
     shutdown: bool,
@@ -81,6 +82,7 @@ impl FakeInputAdapter {
             return Err(AdapterError::DeviceAlreadyConnected);
         }
         self.last_timestamp.remove(&descriptor.id);
+        self.active_inputs.insert(descriptor.id, HashMap::new());
         self.events.push_back(AdapterEvent::DeviceConnected(descriptor));
         Ok(())
     }
@@ -102,6 +104,13 @@ impl FakeInputAdapter {
             return Err(AdapterError::NonMonotonicTimestamp);
         }
         self.last_timestamp.insert(device_id, timestamp);
+        let active = self.active_inputs.entry(device_id).or_default();
+        let key = input_key(&value);
+        let is_active = match &value {
+            InputValue::Button { pressed, .. } => *pressed,
+            InputValue::Axis { value, .. } | InputValue::Trigger { value, .. } => *value != 0.0,
+        };
+        if is_active { active.insert(key, value.clone()); } else { active.remove(&key); }
         self.events.push_back(AdapterEvent::Input { device_id, timestamp, value });
         Ok(())
     }
@@ -110,6 +119,17 @@ impl FakeInputAdapter {
         self.ensure_running()?;
         if !self.connected.remove(&device_id) {
             return Err(AdapterError::DeviceNotConnected);
+        }
+        let timestamp = self.last_timestamp.get(&device_id).copied().unwrap_or(Duration::ZERO);
+        if let Some(active) = self.active_inputs.remove(&device_id) {
+            for (_, value) in active {
+                let released = match value {
+                    InputValue::Button { input_id, .. } => InputValue::Button { input_id, pressed: false },
+                    InputValue::Axis { axis_id, .. } => InputValue::Axis { axis_id, value: 0.0 },
+                    InputValue::Trigger { trigger_id, .. } => InputValue::Trigger { trigger_id, value: 0.0 },
+                };
+                self.events.push_back(AdapterEvent::Input { device_id, timestamp, value: released });
+            }
         }
         self.last_timestamp.remove(&device_id);
         self.events.push_back(AdapterEvent::DeviceDisconnected { device_id });
@@ -128,9 +148,18 @@ impl InputAdapter for FakeInputAdapter {
 
     fn shutdown(&mut self) {
         self.connected.clear();
+        self.active_inputs.clear();
         self.last_timestamp.clear();
         self.events.clear();
         self.shutdown = true;
+    }
+}
+
+fn input_key(value: &InputValue) -> String {
+    match value {
+        InputValue::Button { input_id, .. } => format!("button:{input_id}"),
+        InputValue::Axis { axis_id, .. } => format!("axis:{axis_id}"),
+        InputValue::Trigger { trigger_id, .. } => format!("trigger:{trigger_id}"),
     }
 }
 
@@ -221,6 +250,67 @@ mod tests {
         assert!(matches!(events[1].normalized_input(), Some((DeviceId(7), _, super::NormalizedInputEvent::Axis { axis_id: "LX", value: -0.5 }))));
         assert!(matches!(events[2].normalized_input(), Some((DeviceId(7), _, super::NormalizedInputEvent::Trigger { trigger_id: "LT", value: 0.75 }))));
         assert!(AdapterEvent::DeviceDisconnected { device_id: DeviceId(7) }.normalized_input().is_none());
+    }
+
+ 
+    #[test]
+    fn disconnect_synthesizes_release_and_zero_events_before_device_removal() {
+        let mut adapter = FakeInputAdapter::default();
+        adapter.connect(device()).unwrap();
+        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceConnected(_))));
+        adapter.input(
+            DeviceId(7), Duration::from_millis(1),
+            InputValue::Button { input_id: "BTN_A".into(), pressed: true },
+        ).unwrap();
+        adapter.input(
+            DeviceId(7), Duration::from_millis(2),
+            InputValue::Axis { axis_id: "LX".into(), value: 0.6 },
+        ).unwrap();
+        adapter.input(
+            DeviceId(7), Duration::from_millis(3),
+            InputValue::Trigger { trigger_id: "LT".into(), value: 0.4 },
+        ).unwrap();
+        adapter.disconnect(DeviceId(7)).unwrap();
+
+        let mut resets = Vec::new();
+        loop {
+            match adapter.poll_event().unwrap() {
+                AdapterEvent::Input { device_id, timestamp, value } => {
+                    assert_eq!(device_id, DeviceId(7));
+                    assert_eq!(timestamp, Duration::from_millis(3));
+                    resets.push(value);
+                }
+                AdapterEvent::DeviceDisconnected { device_id } => {
+                    assert_eq!(device_id, DeviceId(7));
+                    break;
+                }
+                other => panic!("Unexpected event before disconnect: {other:?}"),
+            }
+        }
+        assert_eq!(resets.len(), 3);
+        assert!(resets.contains(&InputValue::Button { input_id: "BTN_A".into(), pressed: false }));
+        assert!(resets.contains(&InputValue::Axis { axis_id: "LX".into(), value: 0.0 }));
+        assert!(resets.contains(&InputValue::Trigger { trigger_id: "LT".into(), value: 0.0 }));
+        assert_eq!(adapter.poll_event(), None);
+    }
+
+    #[test]
+    fn disconnect_does_not_emit_reset_for_inputs_already_released() {
+        let mut adapter = FakeInputAdapter::default();
+        adapter.connect(device()).unwrap();
+        adapter.poll_event();
+        adapter.input(
+            DeviceId(7), Duration::from_millis(1),
+            InputValue::Button { input_id: "BTN_A".into(), pressed: true },
+        ).unwrap();
+        adapter.input(
+            DeviceId(7), Duration::from_millis(2),
+            InputValue::Button { input_id: "BTN_A".into(), pressed: false },
+        ).unwrap();
+        adapter.disconnect(DeviceId(7)).unwrap();
+        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::Input { value: InputValue::Button { pressed: true, .. }, .. })));
+        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::Input { value: InputValue::Button { pressed: false, .. }, .. })));
+        assert_eq!(adapter.poll_event(), Some(AdapterEvent::DeviceDisconnected { device_id: DeviceId(7) }));
     }
 
     #[test]

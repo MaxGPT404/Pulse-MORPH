@@ -71,6 +71,16 @@ class SlintPrototypeManifestTests(unittest.TestCase):
         self.assertIn("pub fn resume", sessions)
         self.assertIn("pub fn stop", sessions)
 
+
+    def test_input_adapter_resets_active_controls_before_disconnect(self):
+        adapter = (PROJECT / "src" / "input_adapter.rs").read_text(encoding="utf-8")
+        self.assertIn("active_inputs", adapter)
+        self.assertIn("disconnect_synthesizes_release_and_zero_events_before_device_removal", adapter)
+        self.assertIn("InputValue::Button { input_id, pressed: false }", adapter)
+        self.assertIn("InputValue::Axis { axis_id, value: 0.0 }", adapter)
+        self.assertIn("InputValue::Trigger { trigger_id, value: 0.0 }", adapter)
+        self.assertIn("DeviceDisconnected { device_id }", adapter)
+
     def test_readme_does_not_claim_hardware_validation(self):
         readme = (PROJECT / "README.md").read_text(encoding="utf-8")
         self.assertIn("не проверяет", readme)
