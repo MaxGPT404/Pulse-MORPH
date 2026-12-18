@@ -34,7 +34,7 @@ impl InputEventProcessor {
             }
             AdapterEvent::DeviceDisconnected { device_id } => {
                 if !self.connected.remove(device_id) { return Err(InputEventProcessorError::DeviceNotConnected); }
-                Ok(Some(ProcessedInputEvent::DeviceDisconnected { device_id: *device_id }))
+                Ok(Some(ProcessedInputEvent::DeviceDisconnected { device_id: *device_id, reason: None }))
             }
             AdapterEvent::DeviceError { device_id, message } => {
                 if !self.connected.remove(device_id) {
