@@ -25,6 +25,7 @@ BOOT_ORDER = (
 # Only this capability is currently treated as essential for this model.
 CRITICAL_CAPABILITIES = (Capability.POWER_CONTROL,)
 OPTIONAL_CAPABILITIES = (Capability.INPUT, Capability.DISPLAY)
+INTERACTIVE_CAPABILITIES = (Capability.INPUT, Capability.DISPLAY)
 
 
 def default_test_profile() -> HardwareProfile:
@@ -117,6 +118,14 @@ class MorphSystem:
             and not self.hal.missing_capabilities(CRITICAL_CAPABILITIES)
         )
 
+    @property
+    def interactive_ready(self) -> bool:
+        """True only when the system is booted and input/display are available."""
+        return (
+            self.ready
+            and not self.hal.missing_capabilities(INTERACTIVE_CAPABILITIES)
+        )
+
     def diagnostics(self) -> dict:
         """Return a structured snapshot of software state and declared profile."""
         next_index = len(self.started)
@@ -139,6 +148,7 @@ class MorphSystem:
             "missing_critical_capabilities": list(missing_critical),
             "missing_optional_capabilities": list(missing_optional),
             "ready": self.ready,
+            "interactive_ready": self.interactive_ready,
         }
 
     def status_report(self) -> str:
@@ -156,6 +166,7 @@ class MorphSystem:
             status["missing_optional_capabilities"]
         ) or "none"
         ready = "YES" if status["ready"] else "NO"
+        interactive_ready = "YES" if status["interactive_ready"] else "NO"
 
         return (
             "MORPH STATUS\n"
@@ -169,7 +180,8 @@ class MorphSystem:
             f"Declared capabilities: {', '.join(profile['capabilities']) or 'none'}\n"
             f"Missing critical capabilities: {missing_critical}\n"
             f"Missing optional capabilities: {missing_optional}\n"
-            f"Ready: {ready}"
+            f"System ready: {ready}\n"
+            f"Interactive ready: {interactive_ready}"
         )
 
 
