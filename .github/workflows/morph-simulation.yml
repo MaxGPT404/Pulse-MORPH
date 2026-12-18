@@ -7,6 +7,7 @@ name: MORPH Simulation
       - "simulation/**"
       - "tests/**"
       - "wokwi/**"
+      - "ui/slint/**"
       - ".github/workflows/morph-simulation.yml"
 
 permissions:
@@ -98,3 +99,27 @@ jobs:
 
       - name: Compile candidate ESP32-S3 firmware
         run: pio run --project-dir wokwi/ui_board_matrix
+
+
+  build-slint-host-prototype:
+    name: Build Slint Rust host prototype
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Get source code
+        uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwayland-dev libxkbcommon-dev libfontconfig1-dev libfreetype-dev
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Check Slint prototype
+        run: cargo check --manifest-path ui/slint/Cargo.toml
+
+      - name: Build Slint prototype
+        run: cargo build --release --manifest-path ui/slint/Cargo.toml
