@@ -53,6 +53,12 @@ class ApplicationSessionManager:
             raise TypeError("Application session manager requires a UIModeController")
         if not isinstance(self.state, ApplicationState):
             raise TypeError("Application state must be an ApplicationState")
+        if self.current_app is not None and not isinstance(
+            self.current_app, ApplicationDescriptor
+        ):
+            raise TypeError("Current app must be an ApplicationDescriptor or None")
+        if self.last_error is not None and not isinstance(self.last_error, str):
+            raise TypeError("Last error must be a string or None")
 
     def _require_interactive(self) -> None:
         if not self.ui.can_switch:
@@ -115,8 +121,10 @@ class ApplicationSessionManager:
         return target
 
     def mark_failed(self, error: str) -> None:
-        if self.current_app is None:
-            raise RuntimeError("No application session exists")
+        if self.current_app is None or self.state not in (
+            ApplicationState.RUNNING, ApplicationState.PAUSED
+        ):
+            raise RuntimeError("No active application session exists")
         if not isinstance(error, str) or not error.strip():
             raise ValueError("Failure reason must be a non-empty string")
         self.state = ApplicationState.FAILED
