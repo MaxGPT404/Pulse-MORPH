@@ -41,16 +41,19 @@ impl InputEventProcessor {
                 Ok(Some(ProcessedInputEvent::Input { device_id: *device_id, timestamp: *timestamp, event: normalized }))
             }
             AdapterEvent::DeviceDisconnected { device_id } => {
+                if !self.backend_available { return Err(InputEventProcessorError::BackendUnavailable); }
                 if !self.connected.remove(device_id) { return Err(InputEventProcessorError::DeviceNotConnected); }
                 Ok(Some(ProcessedInputEvent::DeviceDisconnected { device_id: *device_id, reason: None }))
             }
             AdapterEvent::DeviceError { device_id, message } => {
+                if !self.backend_available { return Err(InputEventProcessorError::BackendUnavailable); }
                 if !self.connected.remove(device_id) {
                     return Err(InputEventProcessorError::DeviceNotConnected);
                 }
                 Ok(Some(ProcessedInputEvent::DeviceDisconnected { device_id: *device_id, reason: Some(message) }))
             }
             AdapterEvent::BackendError { message } => {
+                if !self.backend_available { return Err(InputEventProcessorError::BackendUnavailable); }
                 self.connected.clear();
                 self.backend_available = false;
                 Ok(Some(ProcessedInputEvent::BackendReset { message }))
@@ -130,6 +133,35 @@ mod tests {
         assert_eq!(p.process(&input(1)), Err(InputEventProcessorError::BackendUnavailable));
         assert_eq!(p.process(&AdapterEvent::BackendRecovered), Ok(Some(ProcessedInputEvent::BackendRecovered)));
         assert!(p.process(&connected()).is_ok());
+    }
+
+    #[test]
+    fn backend_failure_is_terminal_until_recovery_and_rejects_late_lifecycle_events() {
+        let mut p = InputEventProcessor::default();
+        p.process(&connected()).unwrap();
+        p.process(&AdapterEvent::BackendError { message: "first failure".into() }).unwrap();
+
+        assert_eq!(
+            p.process(&AdapterEvent::BackendError { message: "duplicate failure".into() }),
+            Err(InputEventProcessorError::BackendUnavailable)
+        );
+        assert_eq!(
+            p.process(&AdapterEvent::DeviceDisconnected { device_id: DeviceId(9) }),
+            Err(InputEventProcessorError::BackendUnavailable)
+        );
+        assert_eq!(
+            p.process(&AdapterEvent::DeviceError { device_id: DeviceId(9), message: "late device error".into() }),
+            Err(InputEventProcessorError::BackendUnavailable)
+        );
+
+        assert_eq!(
+            p.process(&AdapterEvent::BackendRecovered),
+            Ok(Some(ProcessedInputEvent::BackendRecovered))
+        );
+        assert_eq!(
+            p.process(&AdapterEvent::BackendError { message: "second failure".into() }),
+            Ok(Some(ProcessedInputEvent::BackendReset { message: "second failure" }))
+        );
     }
 
     #[test]

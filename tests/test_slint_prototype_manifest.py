@@ -87,6 +87,11 @@ class SlintPrototypeManifestTests(unittest.TestCase):
         self.assertIn("RK3588S2", readme)
 
 
+    def test_input_event_processor_rejects_duplicate_backend_failure_and_late_lifecycle_events(self):
+        processor = (PROJECT / "src" / "input_event_processor.rs").read_text(encoding="utf-8")
+        self.assertIn("if !self.backend_available { return Err(InputEventProcessorError::BackendUnavailable); }", processor)
+        self.assertIn("backend_failure_is_terminal_until_recovery_and_rejects_late_lifecycle_events", processor)
+
     def test_input_event_dispatcher_connects_adapter_processor_mapping_and_router(self):
         dispatcher = (PROJECT / "src" / "input_event_dispatcher.rs").read_text(encoding="utf-8")
         self.assertIn("InputEventProcessor", dispatcher)
