@@ -46,13 +46,22 @@ jobs:
         run: |
           grep -Fq 'Usage (Game Pad)' /tmp/morph-hid-decode.txt
           grep -Fq 'Usage Maximum (16)' /tmp/morph-hid-decode.txt
+          grep -Fq 'Report Count (16)' /tmp/morph-hid-decode.txt
+          grep -Fq 'Report Size (1)' /tmp/morph-hid-decode.txt
           grep -Fq 'Usage (Hat switch)' /tmp/morph-hid-decode.txt
+          grep -Fq 'Logical Maximum (7)' /tmp/morph-hid-decode.txt
+          grep -Fq 'Report Size (4)' /tmp/morph-hid-decode.txt
           grep -Fq 'Input (Data,Var,Abs,Null)' /tmp/morph-hid-decode.txt
           grep -Fq 'Logical Minimum (-32768)' /tmp/morph-hid-decode.txt
           grep -Fq 'Logical Maximum (32767)' /tmp/morph-hid-decode.txt
+          grep -Fq 'Report Size (16)' /tmp/morph-hid-decode.txt
+          grep -Fq 'Report Count (4)' /tmp/morph-hid-decode.txt
           grep -Fq 'Usage (Z)' /tmp/morph-hid-decode.txt
           grep -Fq 'Usage (Rz)' /tmp/morph-hid-decode.txt
+          grep -Fq 'Logical Minimum (0)' /tmp/morph-hid-decode.txt
           grep -Fq 'Logical Maximum (255)' /tmp/morph-hid-decode.txt
+          grep -Fq 'Report Size (8)' /tmp/morph-hid-decode.txt
+          grep -Fq 'Report Count (2)' /tmp/morph-hid-decode.txt
 
   test-ui-board-matrix-logic:
     name: Test shared UI Board matrix debounce logic
