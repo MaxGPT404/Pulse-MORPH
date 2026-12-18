@@ -76,6 +76,31 @@ class HidReportTests(unittest.TestCase):
             pack_gamepad_report(0, HAT_NEUTRAL, (0, 0, 0, 0), (0, 0)),
         )
 
+    def test_logical_input_rejects_unmapped_axes_and_triggers(self):
+        state = InputState(deadzone=0.0)
+        state.set_status(InputDeviceStatus(InputDeviceState.READY))
+        state.apply_axis_event(AxisEvent("extra_axis", 0.5, 100))
+        with self.assertRaisesRegex(ValueError, "Unmapped axis IDs"):
+            build_gamepad_report(
+                state, {}, ("lx", "ly", "rx", "ry"), ("lt", "rt")
+            )
+
+        state.axes.clear()
+        state.apply_trigger_event(TriggerEvent("extra_trigger", 0.5, 100))
+        with self.assertRaisesRegex(ValueError, "Unmapped trigger IDs"):
+            build_gamepad_report(
+                state, {}, ("lx", "ly", "rx", "ry"), ("lt", "rt")
+            )
+
+    def test_logical_input_rejects_mutated_non_boolean_button_state(self):
+        state = InputState()
+        state.set_status(InputDeviceStatus(InputDeviceState.READY))
+        state.buttons["A"] = 1
+        with self.assertRaisesRegex(TypeError, "must be boolean"):
+            build_gamepad_report(
+                state, {"A": 0}, ("lx", "ly", "rx", "ry"), ("lt", "rt")
+            )
+
     def test_logical_input_requires_ready_device(self):
         with self.assertRaisesRegex(RuntimeError, "must be READY"):
             build_gamepad_report(
