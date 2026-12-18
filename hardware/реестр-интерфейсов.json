@@ -1,0 +1,283 @@
+{
+  "schema_version": 1,
+  "project": "Pulse MORPH",
+  "updated": "2026-12-18",
+  "purpose": "Реестр известных и предполагаемых межплатных интерфейсов. Не является электрической схемой или распиновкой.",
+  "status_values": [
+    "подтверждено документацией",
+    "логический кандидат",
+    "требует стендовой проверки",
+    "не определено"
+  ],
+  "boards": [
+    {
+      "id": "compute_module",
+      "name": "Radxa CM5",
+      "role": "Вычислительный модуль; приоритетный кандидат, точный SKU не выбран.",
+      "status": "логический кандидат"
+    },
+    {
+      "id": "compute_io",
+      "name": "Radxa CM5 IO Board",
+      "role": "Плата разработки для первого стенда; ревизия должна быть подтверждена перед подключением.",
+      "status": "логический кандидат"
+    },
+    {
+      "id": "compute_carrier",
+      "name": "Собственная Compute Carrier Board",
+      "role": "Компактная плата-носитель для будущей версии MORPH.",
+      "status": "не определено"
+    },
+    {
+      "id": "power",
+      "name": "Power Board MORPH",
+      "role": "Аккумулятор, зарядка, защита, преобразование и распределение питания.",
+      "status": "логический кандидат"
+    },
+    {
+      "id": "ui",
+      "name": "UI Board MORPH",
+      "role": "Кнопки, стики, триггеры и передача событий ввода.",
+      "status": "логический кандидат"
+    },
+    {
+      "id": "peripheral",
+      "name": "Peripheral Board MORPH",
+      "role": "Сменные модули связи, датчики, аудио и дополнительные интерфейсы.",
+      "status": "не определено"
+    },
+    {
+      "id": "display",
+      "name": "Дисплей MORPH",
+      "role": "Экран и подсветка; модель и контроллер не выбраны.",
+      "status": "не определено"
+    }
+  ],
+  "connections": [
+    {
+      "id": "compute_ui_usb_hid",
+      "from": "compute_io",
+      "to": "ui",
+      "interface": "USB 2.0 Full-Speed, USB HID gamepad",
+      "status": "логический кандидат",
+      "evidence": [
+        "USB HID подходит для передачи кнопок, осей и триггеров.",
+        "Radxa CM5 IO Board предоставляет USB Host Type-A; точная ревизия платы и порт должны быть сверены по её схеме.",
+        "ESP32-S3 поддерживает нативный USB через GPIO19/GPIO20."
+      ],
+      "constraints": [
+        "USB VBUS не считать питанием UI Board в self-powered архитектуре.",
+        "Нужны общая земля, корректная USB-топология и ESD-защита.",
+        "Физический межплатный разъём и распиновка не выбраны."
+      ],
+      "electrical": {
+        "voltage": null,
+        "current": null,
+        "connector": null,
+        "pinout": null
+      },
+      "sources": [
+        "https://radxa.com/products/io-board/cm5-io-board/",
+        "https://docs.radxa.com/en/som/cm/cm5/hardware/hw-interface",
+        "https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf"
+      ]
+    },
+    {
+      "id": "power_compute_io_input",
+      "from": "power",
+      "to": "compute_io",
+      "interface": "DC-вход официальной Radxa CM5 IO Board",
+      "status": "подтверждено документацией",
+      "evidence": [
+        "Для IO Board документированы отдельные варианты входного питания 5 В и 12 В; в документации рекомендуется 12 В.",
+        "Это вход готовой IO Board, а не вход VCC_SYSIN самого Compute Module."
+      ],
+      "constraints": [
+        "Нельзя переносить требования к питанию IO Board на собственную carrier board.",
+        "Фактические токи, переходные процессы и требования к источнику проверить по документации точной ревизии IO Board."
+      ],
+      "electrical": {
+        "voltage": null,
+        "current": null,
+        "connector": null,
+        "pinout": null
+      },
+      "sources": [
+        "https://docs.radxa.com/en/som/cm/cm5/hardware/hw-interface",
+        "https://docs.radxa.com/en/som/cm/cm5/download"
+      ]
+    },
+    {
+      "id": "power_compute_module_vcc_sysin",
+      "from": "power",
+      "to": "compute_module",
+      "interface": "VCC_SYSIN собственной carrier board",
+      "status": "подтверждено документацией",
+      "evidence": [
+        "Для VCC_SYSIN модуля документирован диапазон 3.6–5.2 В.",
+        "В документации Radxa указана рекомендация 4 В, 3 А для питания модуля на собственной carrier board."
+      ],
+      "constraints": [
+        "12 В напрямую на VCC_SYSIN подавать нельзя.",
+        "Эта ветвь относится к собственной carrier board, а не к DC-входу официальной IO Board.",
+        "Перед проектированием преобразователя проверить полную таблицу питания и переходные процессы в документации выбранной ревизии."
+      ],
+      "electrical": {
+        "voltage": null,
+        "current": null,
+        "connector": null,
+        "pinout": null
+      },
+      "sources": [
+        "https://docs.radxa.com/en/som/cm/cm5/hardware/hw-interface",
+        "https://docs.radxa.com/en/som/cm/cm5/download"
+      ]
+    },
+    {
+      "id": "power_ui_supply",
+      "from": "power",
+      "to": "ui",
+      "interface": "Отдельная защищённая линия питания UI Board",
+      "status": "не определено",
+      "evidence": [
+        "Архитектурно питание UI Board отделено от USB VBUS."
+      ],
+      "constraints": [
+        "Напряжение, допустимый ток, защита и разъём выбираются после определения MCU и схемы UI Board."
+      ],
+      "electrical": {
+        "voltage": null,
+        "current": null,
+        "connector": null,
+        "pinout": null
+      },
+      "sources": [
+        "https://docs.espressif.com/projects/esp-hardware-design-guidelines/en/latest/esp32s3/schematic-checklist.html"
+      ]
+    },
+    {
+      "id": "compute_display",
+      "from": "compute_module",
+      "to": "display",
+      "interface": "MIPI DSI",
+      "status": "логический кандидат",
+      "evidence": [
+        "Для CM5 документированы MIPI DSI TX линии, доступные через разъёмы модуля."
+      ],
+      "constraints": [
+        "Панель, число линий, распиновка, питание и подсветка не выбраны.",
+        "Нужна проверка драйвера панели и Device Tree."
+      ],
+      "electrical": {
+        "voltage": null,
+        "current": null,
+        "connector": null,
+        "pinout": null
+      },
+      "sources": [
+        "https://docs.radxa.com/en/som/cm/cm5/download",
+        "https://docs.radxa.com/en/som/cm/cm5/hardware/hw-interface"
+      ]
+    },
+    {
+      "id": "compute_camera",
+      "from": "compute_module",
+      "to": "peripheral",
+      "interface": "MIPI CSI",
+      "status": "логический кандидат",
+      "evidence": [
+        "Для CM5 документированы MIPI CSI RX линии."
+      ],
+      "constraints": [
+        "Сенсор камеры, число линий, разъём, питание и драйвер не выбраны.",
+        "Наличие физического интерфейса не гарантирует поддержку конкретного сенсора."
+      ],
+      "electrical": {
+        "voltage": null,
+        "current": null,
+        "connector": null,
+        "pinout": null
+      },
+      "sources": [
+        "https://docs.radxa.com/en/som/cm/cm5/download"
+      ]
+    },
+    {
+      "id": "compute_storage_pcie",
+      "from": "compute_module",
+      "to": "peripheral",
+      "interface": "PCIe 2.0 x1, потенциальный NVMe SSD",
+      "status": "логический кандидат",
+      "evidence": [
+        "В документации CM5 указана PCIe 2.0 x1 линия."
+      ],
+      "constraints": [
+        "Нужно проверить мультиплексирование и совместное использование линий с другими интерфейсами.",
+        "Форм-фактор накопителя, питание, охлаждение, boot support и механическое размещение не определены."
+      ],
+      "electrical": {
+        "voltage": null,
+        "current": null,
+        "connector": null,
+        "pinout": null
+      },
+      "sources": [
+        "https://docs.radxa.com/en/som/cm/cm5/hardware/hw-interface",
+        "https://docs.radxa.com/en/som/cm/cm5/download"
+      ]
+    },
+    {
+      "id": "compute_audio_i2s",
+      "from": "compute_module",
+      "to": "peripheral",
+      "interface": "I2S к аудиокодеку",
+      "status": "логический кандидат",
+      "evidence": [
+        "В документации CM5 предусмотрен интерфейс I2S."
+      ],
+      "constraints": [
+        "Кодек, усилитель, формат аудиоданных, тактирование и разводка не выбраны."
+      ],
+      "electrical": {
+        "voltage": null,
+        "current": null,
+        "connector": null,
+        "pinout": null
+      },
+      "sources": [
+        "https://docs.radxa.com/en/som/cm/cm5/download"
+      ]
+    },
+    {
+      "id": "compute_peripheral_usb",
+      "from": "compute_io",
+      "to": "peripheral",
+      "interface": "USB Host",
+      "status": "логический кандидат",
+      "evidence": [
+        "Официальная IO Board предоставляет USB Host-порты для внешней периферии."
+      ],
+      "constraints": [
+        "Распределение портов между UI Board, LTE, SDR и другими устройствами не выполнено.",
+        "Нужно учитывать общий бюджет USB-питания, пропускную способность и механические ограничения."
+      ],
+      "electrical": {
+        "voltage": null,
+        "current": null,
+        "connector": null,
+        "pinout": null
+      },
+      "sources": [
+        "https://radxa.com/products/io-board/cm5-io-board/"
+      ]
+    }
+  ],
+  "design_rules": [
+    "Не назначать номера контактов межплатных разъёмов до сверки схемы и pinout точной ревизии.",
+    "Не смешивать DC-вход Radxa CM5 IO Board и VCC_SYSIN Compute Module.",
+    "Не считать USB VBUS основной линией питания self-powered UI Board.",
+    "Не считать наличие интерфейса гарантией поддержки конкретного периферийного устройства драйвером Linux.",
+    "Для каждого силового домена определить длительный и пиковый ток, защиту и поведение при отключении.",
+    "Любой необязательный модуль должен отсутствовать без блокировки базовой загрузки."
+  ]
+}
