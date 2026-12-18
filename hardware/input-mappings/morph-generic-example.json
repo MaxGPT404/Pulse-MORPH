@@ -38,5 +38,16 @@
       "invert": false
     }
   ],
-  "trigger_bindings": []
+  "trigger_bindings": [
+    {
+      "mode": "console_game",
+      "trigger_id": "TRIGGER_LEFT",
+      "action_id": "game.aim"
+    },
+    {
+      "mode": "computer",
+      "trigger_id": "TRIGGER_LEFT",
+      "action_id": "pointer.pressure"
+    }
+  ]
 }
