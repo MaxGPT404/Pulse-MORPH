@@ -41,9 +41,20 @@ class SlintPrototypeManifestTests(unittest.TestCase):
         self.assertIn("NormalizedInputEvent::Button", source)
         self.assertIn("map_event", source)
         self.assertIn("dispatch_action", source)
+        self.assertIn("route_semantic_event", source)
+        self.assertIn("ActionRoutingContext", source)
         self.assertIn('"system.switch_mode"', mode)
         self.assertIn('"Unknown semantic action"', mode)
         self.assertIn("window.run()", source)
+
+    def test_rust_action_router_has_mode_and_foreground_gates(self):
+        router = (PROJECT / "src" / "action_router.rs").read_text(encoding="utf-8")
+        self.assertIn("ActionTarget::System", router)
+        self.assertIn("ActionTarget::Shell", router)
+        self.assertIn("ActionTarget::ForegroundApplication", router)
+        self.assertIn("RoutingError::WrongMode", router)
+        self.assertIn("RoutingError::NoForegroundApplication", router)
+        self.assertIn("dispatch_routed_event", router)
 
     def test_readme_does_not_claim_hardware_validation(self):
         readme = (PROJECT / "README.md").read_text(encoding="utf-8")
