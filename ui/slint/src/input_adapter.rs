@@ -224,7 +224,7 @@ mod tests {
     }
 
     #[test]
-    fn reconnect_starts_a_fresh_timestamp_sequence() {
+    fn reconnect_preserves_monotonic_timestamp_sequence() {
         let mut adapter = FakeInputAdapter::default();
         adapter.connect(device()).unwrap();
         adapter.input(
@@ -234,7 +234,7 @@ mod tests {
         adapter.disconnect(DeviceId(7)).unwrap();
         adapter.connect(device()).unwrap();
         assert!(adapter.input(
-            DeviceId(7), Duration::from_millis(1),
+            DeviceId(7), Duration::from_secs(5) + Duration::from_millis(1),
             InputValue::Button { input_id: "BTN_A".into(), pressed: false },
         ).is_ok());
     }
