@@ -1,7 +1,7 @@
 export component MainWindow inherits Window {
     in-out property <string> mode_label: "CONSOLE / GAME";
     in-out property <string> profile_label: "not loaded";
-    callback semantic_action_requested(string);
+    callback input_source_requested(string);
 
     title: "Pulse MORPH";
     width: 720px;
@@ -60,13 +60,13 @@ export component MainWindow inherits Window {
 
             TouchArea {
                 clicked => {
-                    root.semantic_action_requested("system.switch_mode");
+                    root.input_source_requested("BTN_MENU");
                 }
             }
         }
 
         Text {
-            text: "Host prototype • semantic action routing";
+            text: "Test input BTN_MENU • mapped through profile";
             color: #9ca3af;
             font-size: 12px;
         }
