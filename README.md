@@ -52,3 +52,11 @@ A modular, repairable Linux-based handheld computer and gaming platform.
 - [Выбор GUI toolkit MORPH](Выбор%20GUI%20toolkit%20MORPH.md) — сравнение Slint, Qt Quick и GTK 4 для embedded Linux.
 - [Спецификация семантического ввода MORPH](Спецификация%20семантического%20ввода%20MORPH.md) — отображение кнопок, стиков и триггеров в действия UI и игр.
 - [Пример профиля ввода (JSON)](hardware/input-mappings/morph-generic-example.json) — демонстрация схемы, не физическая раскладка.
+
+<!-- MORPH_PROGRESS_START -->
+**Общий прогресс: 20%**  ██░░░░░░░░
+
+**Сейчас:** Проверяемый host-прототип Pulse MORPH UI на Slint + Rust  
+**Следующая контрольная точка:** Подключить к Slint-прототипу независимый от UI backend ввода и подготовить основу для Linux input adapter  
+[Подробная шкала и критерии](Прогресс%20проекта.md)
+<!-- MORPH_PROGRESS_END -->
