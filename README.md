@@ -1,5 +1,13 @@
 # Pulse MORPH
 
+<!-- MORPH_PROGRESS_START -->
+**Общий прогресс: 20%**  ██░░░░░░░░
+
+**Сейчас:** Проверяемый host-прототип Pulse MORPH UI на Slint + Rust  
+**Следующая контрольная точка:** Подключить к Slint-прототипу независимый от UI backend ввода и подготовить основу для Linux input adapter  
+[Подробная шкала и критерии](Прогресс%20проекта.md)
+<!-- MORPH_PROGRESS_END -->
+
 A modular, repairable Linux-based handheld computer and gaming platform.
 
 ## Документация
@@ -14,7 +22,6 @@ A modular, repairable Linux-based handheld computer and gaming platform.
 - [Сравнение USB и микроконтроллеров UI Board](Сравнение%20USB%20и%20микроконтроллеров%20UI%20Board.md) — предварительная проверка Radxa CM5, Raspberry Pi CM5, RP2040 и ESP32-S3.
 - `simulation/export_hid_descriptor.py` экспортирует дескриптор для независимого разбора `hid-decode` из `hid-tools` в GitHub Actions.
 - [Работяги.md](Работяги.md/) — рабочая директория Codex и проектной документации.
-
 
 ## Аппаратная архитектура
 
@@ -53,10 +60,3 @@ A modular, repairable Linux-based handheld computer and gaming platform.
 - [Спецификация семантического ввода MORPH](Спецификация%20семантического%20ввода%20MORPH.md) — отображение кнопок, стиков и триггеров в действия UI и игр.
 - [Пример профиля ввода (JSON)](hardware/input-mappings/morph-generic-example.json) — демонстрация схемы, не физическая раскладка.
 
-<!-- MORPH_PROGRESS_START -->
-**Общий прогресс: 20%**  ██░░░░░░░░
-
-**Сейчас:** Проверяемый host-прототип Pulse MORPH UI на Slint + Rust  
-**Следующая контрольная точка:** Подключить к Slint-прототипу независимый от UI backend ввода и подготовить основу для Linux input adapter  
-[Подробная шкала и критерии](Прогресс%20проекта.md)
-<!-- MORPH_PROGRESS_END -->
