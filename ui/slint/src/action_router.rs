@@ -93,16 +93,18 @@ mod tests {
     use crate::app_session::{ApplicationDescriptor, ApplicationSession, ApplicationSessionState};
     use crate::input_mapping::{InputMappingProfile, NormalizedInputEvent, SemanticInputEvent};
     use crate::mode::UiMode;
+    use std::sync::OnceLock;
 
     fn context(mode: UiMode, active: bool) -> ActionRoutingContext<'static> {
+        static SESSION: OnceLock<ApplicationSession> = OnceLock::new();
         let application = if active {
-            Some(Box::leak(Box::new(ApplicationSession {
+            Some(SESSION.get_or_init(|| ApplicationSession {
                 application: ApplicationDescriptor {
                     app_id: "test-app".into(),
                     supported_modes: vec![UiMode::ConsoleGame, UiMode::Computer],
                 },
                 state: ApplicationSessionState::Running,
-            })) as &'static ApplicationSession)
+            }))
         } else { None };
         ActionRoutingContext { mode, foreground_application: application }
     }
