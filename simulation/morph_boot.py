@@ -86,7 +86,8 @@ class MorphSystem:
 
         self.power.power_on()
         try:
-            self.hal.require(Capability.POWER_CONTROL)
+            for capability in CRITICAL_CAPABILITIES:
+                self.hal.require(capability)
             for component in BOOT_ORDER:
                 self.start(component)
         except Exception as error:
