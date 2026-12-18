@@ -62,7 +62,7 @@ pub fn route_semantic_event<'a>(
             if context.mode != UiMode::Computer {
                 return Err(RoutingError::WrongMode);
             }
-            if !context.foreground_application.is_some_and(|session| session.state == ApplicationSessionState::Running && session.application.supports(context.mode)) {
+            if !context.foreground_application.is_some_and(|session| session.is_foreground_running_in(context.mode)) {
                 return Err(RoutingError::NoForegroundApplication);
             }
             ActionTarget::ForegroundApplication
