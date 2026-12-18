@@ -36,8 +36,8 @@
       "weight": 20,
       "completion": 25,
       "status": "in_progress",
-      "result": "Есть проверяемые модели MORPH, HAL, ввода, режимов и приложений; Slint + Rust host-прототип прошёл cargo check, cargo test и release-сборку в GitHub Actions.",
-      "next": "Развивать интерфейс и ввод, затем подготовить Linux-адаптеры после выбора платформы."
+      "result": "Есть проверяемые модели MORPH, HAL, ввода, режимов и приложений; Slint + Rust host-прототип прошёл 36 Rust-тестов и release-сборку, FakeInputAdapter проверяет безопасный сброс ввода при отключении.",
+      "next": "Связать адаптер с профилем через InputEventProcessor; затем выбрать Linux backend после подтверждения целевой платформы."
     },
     {
       "id": "electronics",
@@ -76,8 +76,8 @@
       "next": "Собрать и документировать минимально работающую версию MORPH."
     }
   ],
-  "current_milestone": "Проверяемый host-прототип Pulse MORPH UI на Slint + Rust",
-  "next_milestone": "Подключить к Slint-прототипу независимый от UI backend ввода и подготовить основу для Linux input adapter",
+  "current_milestone": "Проверяемая модель ввода MORPH: адаптер, профиль и маршрутизация",
+  "next_milestone": "Реализовать InputEventProcessor для проверки жизненного цикла устройств и фильтрации устаревших событий",
   "blockers": [
     "Не подтверждена точная ревизия Radxa CM5 IO Board и остаётся расхождение в документации 40-pin GPIO.",
     "Не выбран окончательный вычислительный модуль и его SKU.",
