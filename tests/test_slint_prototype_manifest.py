@@ -20,7 +20,7 @@ class SlintPrototypeManifestTests(unittest.TestCase):
 
     def test_ui_emits_semantic_action_instead_of_hardcoded_mode_switch(self):
         ui = (PROJECT / "ui" / "main.slint").read_text(encoding="utf-8")
-        self.assertIn("callback semantic_action_requested(string action_id)", ui)
+        self.assertIn("callback semantic_action_requested(string)", ui)
         self.assertIn('root.semantic_action_requested("system.switch_mode")', ui)
         self.assertIn('mode_label: "CONSOLE / GAME"', ui)
         self.assertIn("TouchArea", ui)
