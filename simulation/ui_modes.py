@@ -21,6 +21,8 @@ class UIModeController:
     def __post_init__(self) -> None:
         if not isinstance(self.system, MorphSystem):
             raise TypeError("UI mode controller requires a MorphSystem")
+        if self.current_mode is not None and not isinstance(self.current_mode, UIMode):
+            raise TypeError("Current mode must be a UIMode value or None")
 
     @property
     def can_switch(self) -> bool:
