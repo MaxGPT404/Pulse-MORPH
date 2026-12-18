@@ -35,7 +35,7 @@
       "mode": "computer",
       "axis_id": "STICK_LEFT_X",
       "action_id": "pointer.move_x",
-      "invert": false
+      "invert": true
     }
   ],
   "trigger_bindings": [
