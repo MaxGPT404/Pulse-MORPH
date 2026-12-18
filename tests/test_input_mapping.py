@@ -141,7 +141,7 @@ class InputMappingTests(unittest.TestCase):
         serialized = self.profile.to_dict()
         self.assertEqual(
             [item["input_id"] for item in serialized["button_bindings"]],
-            ["B", "A", "START", "START"],
+            ["A", "B", "START", "A", "START"],
         )
 
     def test_profile_loader_rejects_invalid_schema_and_fields(self):
