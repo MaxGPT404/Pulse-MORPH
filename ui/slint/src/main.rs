@@ -1,9 +1,14 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+// Эти контракты пока проверяются unit tests; реальные runtime-потребители ещё подключаются.
+#[cfg_attr(not(test), allow(dead_code))]
 mod action_router;
+#[cfg_attr(not(test), allow(dead_code))]
 mod app_session;
+#[cfg_attr(not(test), allow(dead_code))]
 mod input_mapping;
+#[cfg_attr(not(test), allow(dead_code))]
 mod input_adapter;
 mod mode;
 
