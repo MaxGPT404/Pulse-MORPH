@@ -137,19 +137,13 @@ class InputState:
             raise TypeError("Status must be an InputDeviceStatus")
         previous = self.status.state
         self.status = status
-        if status.state in (
-            InputDeviceState.DISCONNECTED,
-            InputDeviceState.ERROR,
-        ):
+        if status.state is not InputDeviceState.READY:
+            # CONNECTED is not READY: stale controls must not survive a
+            # temporary loss of readiness while the device remains attached.
             self._clear_input()
-        elif (
-            status.state is InputDeviceState.READY
-            and previous is not InputDeviceState.READY
-        ):
-            # A newly ready connection starts a fresh event-timing session.
-            self._button_timestamps.clear()
-            self._axis_timestamps.clear()
-            self._trigger_timestamps.clear()
+        elif previous is not InputDeviceState.READY:
+            # A newly ready connection starts with clean controls and timing.
+            self._clear_input()
 
     def apply_button_event(self, event: ButtonEvent) -> bool:
         """Apply a debounced transition; return False when it is ignored."""
