@@ -60,6 +60,8 @@ class SlintPrototypeManifestTests(unittest.TestCase):
         self.assertIn("ApplicationSession", router)
         self.assertIn("ApplicationSessionState::Running", router)
         self.assertIn("is_foreground_running_in", router)
+        self.assertIn("full_input_profile_to_foreground_session_path_is_enforced", router)
+        self.assertIn("computer_pointer_event_requires_running_computer_compatible_session", router)
 
     def test_rust_application_session_model_exists(self):
         sessions = (PROJECT / "src" / "app_session.rs").read_text(encoding="utf-8")
