@@ -108,7 +108,8 @@ def aggregate_load_profile(subsystems):
             if duty_total > 1 + 1e-12:
                 raise ValueError(f"Сумма долей времени {subsystem_id} превышает 1")
             average_total += power * duty
-            state_peak = max(state_peak, power)
+            if duty > 0:
+                state_peak = max(state_peak, power)
 
         peak_upper_bound += state_peak
 
