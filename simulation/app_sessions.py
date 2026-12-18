@@ -59,6 +59,15 @@ class ApplicationSessionManager:
             raise TypeError("Current app must be an ApplicationDescriptor or None")
         if self.last_error is not None and not isinstance(self.last_error, str):
             raise TypeError("Last error must be a string or None")
+        if self.state in (
+            ApplicationState.RUNNING, ApplicationState.PAUSED, ApplicationState.FAILED
+        ) and self.current_app is None:
+            raise ValueError("An active application state requires a current app")
+        if self.state is ApplicationState.FAILED:
+            if self.last_error is None or not self.last_error.strip():
+                raise ValueError("A failed application state requires an error")
+        elif self.last_error is not None:
+            raise ValueError("Only a failed application state may retain an error")
 
     def _require_interactive(self) -> None:
         if not self.ui.can_switch:
