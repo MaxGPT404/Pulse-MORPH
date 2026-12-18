@@ -1,0 +1,61 @@
+export component MainWindow inherits Window {
+    in-out property <string> mode_label: "CONSOLE / GAME";
+    callback switch_mode_requested();
+
+    title: "Pulse MORPH";
+    width: 720px;
+    height: 420px;
+    background: #111827;
+
+    VerticalLayout {
+        padding: 28px;
+        spacing: 18px;
+
+        Text {
+            text: "PULSE MORPH";
+            color: #e5e7eb;
+            font-size: 30px;
+            font-weight: 700;
+        }
+
+        Text {
+            text: "CURRENT MODE";
+            color: #9ca3af;
+            font-size: 14px;
+        }
+
+        Text {
+            text: root.mode_label;
+            color: #60a5fa;
+            font-size: 26px;
+            font-weight: 700;
+        }
+
+        Rectangle {
+            width: 260px;
+            height: 64px;
+            background: #2563eb;
+            border-radius: 12px;
+
+            Text {
+                text: "SWITCH MODE";
+                color: white;
+                font-size: 16px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            TouchArea {
+                clicked => {
+                    root.switch_mode_requested();
+                }
+            }
+        }
+
+        Text {
+            text: "Host prototype • logical mode switch only";
+            color: #9ca3af;
+            font-size: 12px;
+        }
+    }
+}
