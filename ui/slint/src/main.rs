@@ -15,18 +15,25 @@ fn main() -> Result<(), slint::PlatformError> {
         "../../../hardware/input-mappings/morph-generic-example.json"
     ))
     .expect("Не удалось загрузить профиль ввода MORPH");
-    window.set_profile_label(input_profile.profile_id.into());
+    window.set_profile_label(input_profile.profile_id.clone().into());
 
+    let input_profile = Rc::new(input_profile);
+    let profile_state = Rc::clone(&input_profile);
     let current_mode = Rc::new(Cell::new(UiMode::ConsoleGame));
     let mode_state = Rc::clone(&current_mode);
     let weak_window = window.as_weak();
 
-    window.on_semantic_action_requested(move |action_id| {
-        if let Ok(next_mode) = dispatch_action(mode_state.get(), action_id.as_str()) {
-            mode_state.set(next_mode);
+    window.on_input_source_requested(move |input_id| {
+        let active_mode = mode_state.get();
+        if let Some(action_id) =
+            profile_state.button_action(active_mode, input_id.as_str(), true)
+        {
+            if let Ok(next_mode) = dispatch_action(active_mode, action_id) {
+                mode_state.set(next_mode);
 
-            if let Some(window) = weak_window.upgrade() {
-                window.set_mode_label(next_mode.label().into());
+                if let Some(window) = weak_window.upgrade() {
+                    window.set_mode_label(next_mode.label().into());
+                }
             }
         }
     });
