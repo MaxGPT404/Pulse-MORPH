@@ -1,0 +1,184 @@
+//! Оркестрация одного события: адаптер → lifecycle gate → профиль → маршрутизатор → потребитель.
+
+use crate::action_router::{
+    dispatch_routed_event, route_semantic_event, ActionRoutingContext, RoutingError,
+    RoutedActionSink,
+};
+use crate::app_session::ApplicationSession;
+use crate::input_adapter::{InputAdapter};
+use crate::input_event_processor::{
+    InputEventProcessor, InputEventProcessorError, ProcessedInputEvent,
+};
+use crate::input_mapping::InputMappingProfile;
+use crate::mode::UiMode;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DispatchOutcome {
+    NoEvent,
+    DeviceConnected,
+    InputMapped,
+    InputUnmapped,
+    DeviceDisconnected,
+    BackendReset,
+    BackendRecovered,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DispatchError {
+    Processor(InputEventProcessorError),
+    Mapping(&'static str),
+    Routing(RoutingError),
+}
+
+/// Owns the lifecycle gate and processes at most one queued adapter event per call.
+/// The caller controls polling cadence and supplies the current mode/session snapshot.
+#[derive(Default)]
+pub struct InputEventDispatcher {
+    processor: InputEventProcessor,
+}
+
+impl InputEventDispatcher {
+    pub fn dispatch_next<A: InputAdapter, S: RoutedActionSink>(
+        &mut self,
+        adapter: &mut A,
+        profile: &InputMappingProfile,
+        mode: UiMode,
+        foreground_application: Option<&ApplicationSession>,
+        sink: &mut S,
+    ) -> Result<DispatchOutcome, DispatchError> {
+        let Some(event) = adapter.poll_event() else {
+            return Ok(DispatchOutcome::NoEvent);
+        };
+
+        let processed = self.processor.process(&event)
+            .map_err(DispatchError::Processor)?;
+
+        match processed {
+            None => Ok(DispatchOutcome::NoEvent),
+            Some(ProcessedInputEvent::DeviceConnected { .. }) => {
+                Ok(DispatchOutcome::DeviceConnected)
+            }
+            Some(ProcessedInputEvent::DeviceDisconnected { .. }) => {
+                Ok(DispatchOutcome::DeviceDisconnected)
+            }
+            Some(ProcessedInputEvent::BackendReset { .. }) => {
+                Ok(DispatchOutcome::BackendReset)
+            }
+            Some(ProcessedInputEvent::BackendRecovered) => {
+                Ok(DispatchOutcome::BackendRecovered)
+            }
+            Some(ProcessedInputEvent::Input { event, .. }) => {
+                let Some(semantic) = profile.map_event(mode, event)
+                    .map_err(DispatchError::Mapping)? else {
+                    return Ok(DispatchOutcome::InputUnmapped);
+                };
+                let routed = route_semantic_event(
+                    ActionRoutingContext { mode, foreground_application },
+                    semantic,
+                ).map_err(DispatchError::Routing)?;
+                dispatch_routed_event(sink, routed);
+                Ok(DispatchOutcome::InputMapped)
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DispatchError, DispatchOutcome, InputEventDispatcher};
+    use crate::action_router::RoutedActionSink;
+    use crate::app_session::ApplicationSession;
+    use crate::input_adapter::{
+        DeviceDescriptor, DeviceId, FakeInputAdapter, InputAdapter, InputValue,
+    };
+    use crate::input_mapping::{InputMappingProfile, SemanticInputEvent};
+    use crate::mode::UiMode;
+    use std::time::Duration;
+
+    const PROFILE: &str = include_str!("../../../hardware/input-mappings/morph-generic-example.json");
+
+    #[derive(Default)]
+    struct Sink { system: usize, shell: usize, application: usize }
+
+    impl RoutedActionSink for Sink {
+        fn on_system_event(&mut self, _: SemanticInputEvent<'_>) { self.system += 1; }
+        fn on_shell_event(&mut self, _: SemanticInputEvent<'_>) { self.shell += 1; }
+        fn on_application_event(&mut self, _: SemanticInputEvent<'_>) { self.application += 1; }
+    }
+
+    fn device() -> DeviceDescriptor {
+        DeviceDescriptor { id: DeviceId(1), name: "dispatcher-test".into() }
+    }
+
+    #[test]
+    fn dispatches_mapped_system_input_and_reports_lifecycle_separately() {
+        let profile = InputMappingProfile::from_json(PROFILE).unwrap();
+        let mut adapter = FakeInputAdapter::default();
+        adapter.connect(device()).unwrap();
+        adapter.input(DeviceId(1), Duration::from_millis(1), InputValue::Button {
+            input_id: "BTN_MENU".into(), pressed: true,
+        }).unwrap();
+        let mut dispatcher = InputEventDispatcher::default();
+        let mut sink = Sink::default();
+
+        assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::DeviceConnected));
+        assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::InputMapped));
+        assert_eq!(sink.system, 1);
+        assert_eq!(sink.shell + sink.application, 0);
+        assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::NoEvent));
+    }
+
+    #[test]
+    fn disconnect_prevents_later_input_from_reaching_sink() {
+        let profile = InputMappingProfile::from_json(PROFILE).unwrap();
+        let mut adapter = FakeInputAdapter::default();
+        adapter.connect(device()).unwrap();
+        adapter.input(DeviceId(1), Duration::from_millis(1), InputValue::Button {
+            input_id: "BTN_MENU".into(), pressed: true,
+        }).unwrap();
+        adapter.disconnect(DeviceId(1)).unwrap();
+        let mut dispatcher = InputEventDispatcher::default();
+        let mut sink = Sink::default();
+
+        dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink).unwrap();
+        dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink).unwrap();
+        assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::InputMapped));
+        assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::DeviceDisconnected));
+        assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Err(DispatchError::Processor(crate::input_event_processor::InputEventProcessorError::DeviceNotConnected)));
+        assert_eq!(sink.system, 2);
+    }
+
+    #[test]
+    fn backend_failure_requires_recovery_before_dispatch_continues() {
+        let profile = InputMappingProfile::from_json(PROFILE).unwrap();
+        let mut adapter = FakeInputAdapter::default();
+        adapter.connect(device()).unwrap();
+        adapter.fail_backend("test failure".into()).unwrap();
+        adapter.recover_backend().unwrap();
+        let mut dispatcher = InputEventDispatcher::default();
+        let mut sink = Sink::default();
+
+        assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::DeviceConnected));
+        assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::BackendReset));
+        assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::BackendRecovered));
+        assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::NoEvent));
+    }
+
+    #[test]
+    fn foreground_application_context_is_forwarded_to_router() {
+        use crate::app_session::{ApplicationDescriptor, ApplicationSession};
+        let profile = InputMappingProfile::from_json(PROFILE).unwrap();
+        let mut app = ApplicationSession::new(ApplicationDescriptor::new("test-game", vec![UiMode::ConsoleGame]).unwrap());
+        app.launch(UiMode::ConsoleGame).unwrap();
+        let mut adapter = FakeInputAdapter::default();
+        adapter.connect(device()).unwrap();
+        adapter.input(DeviceId(1), Duration::from_millis(1), InputValue::Axis {
+            axis_id: "STICK_LEFT_X".into(), value: 0.5,
+        }).unwrap();
+        let mut dispatcher = InputEventDispatcher::default();
+        let mut sink = Sink::default();
+        dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, Some(&app), &mut sink).unwrap();
+        assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, Some(&app), &mut sink), Ok(DispatchOutcome::InputMapped));
+        assert_eq!(sink.application, 1);
+    }
+}
