@@ -3,6 +3,7 @@
 This is a software model. It does not read hardware or dispatch OS events.
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from simulation.input_events import InputDeviceState, InputState
@@ -104,6 +105,126 @@ class InputMappingProfile:
                 raise ValueError(
                     f"Duplicate {label} action binding in the same UI mode"
                 )
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, object]) -> "InputMappingProfile":
+        """Load a strict version-1 JSON-compatible mapping profile."""
+        if not isinstance(data, Mapping):
+            raise TypeError("Input mapping profile data must be a mapping")
+        if any(not isinstance(key, str) for key in data):
+            raise TypeError("Input mapping profile field names must be strings")
+
+        expected = {
+            "schema_version", "profile_id", "name",
+            "button_bindings", "axis_bindings", "trigger_bindings",
+        }
+        missing = expected - set(data)
+        extra = set(data) - expected
+        if missing:
+            raise ValueError(
+                f"Missing input mapping profile fields: {', '.join(sorted(missing))}"
+            )
+        if extra:
+            raise ValueError(
+                f"Unknown input mapping profile fields: {', '.join(sorted(extra))}"
+            )
+
+        version = data["schema_version"]
+        if isinstance(version, bool) or not isinstance(version, int) or version != 1:
+            raise ValueError("Unsupported input mapping schema version")
+
+        def parse_mode(value: object) -> UIMode:
+            if not isinstance(value, str):
+                raise TypeError("Binding mode must be a string")
+            try:
+                return UIMode(value)
+            except ValueError as error:
+                raise ValueError(f"Unknown UI mode: {value}") from error
+
+        def parse_bindings(
+            field_name: str, expected_fields: set[str], factory
+        ) -> tuple:
+            records = data[field_name]
+            if not isinstance(records, list):
+                raise TypeError(f"{field_name} must be a list")
+            parsed = []
+            for index, record in enumerate(records):
+                if not isinstance(record, Mapping):
+                    raise TypeError(f"{field_name}[{index}] must be an object")
+                if any(not isinstance(key, str) for key in record):
+                    raise TypeError(f"{field_name}[{index}] field names must be strings")
+                missing_fields = expected_fields - set(record)
+                extra_fields = set(record) - expected_fields
+                if missing_fields or extra_fields:
+                    raise ValueError(
+                        f"{field_name}[{index}] has invalid fields"
+                    )
+                values = dict(record)
+                values["mode"] = parse_mode(values["mode"])
+                parsed.append(factory(**values))
+            return tuple(parsed)
+
+        return cls(
+            profile_id=data["profile_id"],
+            name=data["name"],
+            button_bindings=parse_bindings(
+                "button_bindings",
+                {"mode", "input_id", "action_id"},
+                ButtonBinding,
+            ),
+            axis_bindings=parse_bindings(
+                "axis_bindings",
+                {"mode", "axis_id", "action_id", "invert"},
+                AxisBinding,
+            ),
+            trigger_bindings=parse_bindings(
+                "trigger_bindings",
+                {"mode", "trigger_id", "action_id"},
+                TriggerBinding,
+            ),
+        )
+
+    def to_dict(self) -> dict[str, object]:
+        """Return a stable JSON-compatible representation."""
+        return {
+            "schema_version": 1,
+            "profile_id": self.profile_id,
+            "name": self.name,
+            "button_bindings": [
+                {
+                    "mode": binding.mode.value,
+                    "input_id": binding.input_id,
+                    "action_id": binding.action_id,
+                }
+                for binding in sorted(
+                    self.button_bindings,
+                    key=lambda item: (item.mode.value, item.input_id),
+                )
+            ],
+            "axis_bindings": [
+                {
+                    "mode": binding.mode.value,
+                    "axis_id": binding.axis_id,
+                    "action_id": binding.action_id,
+                    "invert": binding.invert,
+                }
+                for binding in sorted(
+                    self.axis_bindings,
+                    key=lambda item: (item.mode.value, item.axis_id),
+                )
+            ],
+            "trigger_bindings": [
+                {
+                    "mode": binding.mode.value,
+                    "trigger_id": binding.trigger_id,
+                    "action_id": binding.action_id,
+                }
+                for binding in sorted(
+                    self.trigger_bindings,
+                    key=lambda item: (item.mode.value, item.trigger_id),
+                )
+            ],
+        }
 
     def map_state(self, mode: UIMode, input_state: InputState) -> dict[str, object]:
         """Translate one READY input snapshot into semantic action values.
