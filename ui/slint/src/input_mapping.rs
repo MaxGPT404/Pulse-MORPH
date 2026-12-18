@@ -54,6 +54,29 @@ pub enum SemanticInputEvent<'a> {
     Trigger { action_id: &'a str, value: f32 },
 }
 
+pub trait SemanticActionSink {
+    fn on_button(&mut self, action_id: &str, pressed: bool);
+    fn on_axis(&mut self, action_id: &str, value: f32);
+    fn on_trigger(&mut self, action_id: &str, value: f32);
+}
+
+pub fn dispatch_semantic_event<S: SemanticActionSink>(
+    sink: &mut S,
+    event: SemanticInputEvent<'_>,
+) {
+    match event {
+        SemanticInputEvent::Button { action_id, pressed } => {
+            sink.on_button(action_id, pressed);
+        }
+        SemanticInputEvent::Axis { action_id, value } => {
+            sink.on_axis(action_id, value);
+        }
+        SemanticInputEvent::Trigger { action_id, value } => {
+            sink.on_trigger(action_id, value);
+        }
+    }
+}
+
 impl InputMappingProfile {
     pub fn button_action(&self, mode: UiMode, input_id: &str) -> Option<&str> {
         self.button_bindings
@@ -183,7 +206,10 @@ impl InputMappingProfile {
 
 #[cfg(test)]
 mod tests {
-    use super::{InputMappingProfile, NormalizedInputEvent, SemanticInputEvent};
+    use super::{
+        dispatch_semantic_event, InputMappingProfile, NormalizedInputEvent,
+        SemanticActionSink, SemanticInputEvent,
+    };
 
     const EXAMPLE: &str =
         include_str!("../../../hardware/input-mappings/morph-generic-example.json");
@@ -339,6 +365,65 @@ mod tests {
                 NormalizedInputEvent::Button { input_id: "UNKNOWN", pressed: true }
             ),
             Ok(None)
+        );
+    }
+
+    #[derive(Debug, PartialEq)]
+    enum ReceivedAction {
+        Button(String, bool),
+        Axis(String, f32),
+        Trigger(String, f32),
+    }
+
+    #[derive(Default)]
+    struct RecordingSink(Vec<ReceivedAction>);
+
+    impl SemanticActionSink for RecordingSink {
+        fn on_button(&mut self, action_id: &str, pressed: bool) {
+            self.0.push(ReceivedAction::Button(action_id.into(), pressed));
+        }
+
+        fn on_axis(&mut self, action_id: &str, value: f32) {
+            self.0.push(ReceivedAction::Axis(action_id.into(), value));
+        }
+
+        fn on_trigger(&mut self, action_id: &str, value: f32) {
+            self.0.push(ReceivedAction::Trigger(action_id.into(), value));
+        }
+    }
+
+    #[test]
+    fn semantic_events_are_delivered_to_an_abstract_consumer() {
+        let mut sink = RecordingSink::default();
+        dispatch_semantic_event(
+            &mut sink,
+            SemanticInputEvent::Button {
+                action_id: "ui.confirm",
+                pressed: true,
+            },
+        );
+        dispatch_semantic_event(
+            &mut sink,
+            SemanticInputEvent::Axis {
+                action_id: "game.move_x",
+                value: -0.25,
+            },
+        );
+        dispatch_semantic_event(
+            &mut sink,
+            SemanticInputEvent::Trigger {
+                action_id: "game.aim",
+                value: 0.8,
+            },
+        );
+
+        assert_eq!(
+            sink.0,
+            vec![
+                ReceivedAction::Button("ui.confirm".into(), true),
+                ReceivedAction::Axis("game.move_x".into(), -0.25),
+                ReceivedAction::Trigger("game.aim".into(), 0.8),
+            ]
         );
     }
 
