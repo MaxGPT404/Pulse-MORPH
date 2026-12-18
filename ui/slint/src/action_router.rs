@@ -91,7 +91,7 @@ mod tests {
         RoutedActionSink, RoutedSemanticEvent, RoutingError,
     };
     use crate::app_session::{ApplicationDescriptor, ApplicationSession, ApplicationSessionState};
-    use crate::input_mapping::SemanticInputEvent;
+    use crate::input_mapping::{InputMappingProfile, NormalizedInputEvent, SemanticInputEvent};
     use crate::mode::UiMode;
 
     fn context(mode: UiMode, active: bool) -> ActionRoutingContext<'static> {
@@ -189,6 +189,74 @@ mod tests {
                 },
             ),
             Err(RoutingError::UnknownAction)
+        );
+    }
+
+
+    #[test]
+    fn full_input_profile_to_foreground_session_path_is_enforced() {
+        let profile = InputMappingProfile::from_json(include_str!(
+            "../../../hardware/input-mappings/morph-generic-example.json"
+        )).unwrap();
+        let mut game = ApplicationSession::new(
+            ApplicationDescriptor::new("test-game", vec![UiMode::ConsoleGame]).unwrap()
+        );
+        game.launch(UiMode::ConsoleGame).unwrap();
+
+        let mapped = profile.map_event(
+            UiMode::ConsoleGame,
+            NormalizedInputEvent::Axis { axis_id: "STICK_LEFT_X", value: 0.4 },
+        ).unwrap().unwrap();
+        let routed = route_semantic_event(
+            ActionRoutingContext { mode: UiMode::ConsoleGame, foreground_application: Some(&game) },
+            mapped,
+        ).unwrap();
+        assert_eq!(routed.target, ActionTarget::ForegroundApplication);
+
+        game.pause().unwrap();
+        assert_eq!(
+            route_semantic_event(
+                ActionRoutingContext { mode: UiMode::ConsoleGame, foreground_application: Some(&game) },
+                mapped,
+            ),
+            Err(RoutingError::NoForegroundApplication)
+        );
+
+        game.resume(UiMode::ConsoleGame).unwrap();
+        assert_eq!(
+            route_semantic_event(
+                ActionRoutingContext { mode: UiMode::Computer, foreground_application: Some(&game) },
+                mapped,
+            ),
+            Err(RoutingError::WrongMode)
+        );
+    }
+
+    #[test]
+    fn computer_pointer_event_requires_running_computer_compatible_session() {
+        let profile = InputMappingProfile::from_json(include_str!(
+            "../../../hardware/input-mappings/morph-generic-example.json"
+        )).unwrap();
+        let mut app = ApplicationSession::new(
+            ApplicationDescriptor::new("desktop-app", vec![UiMode::Computer]).unwrap()
+        );
+        app.launch(UiMode::Computer).unwrap();
+        let mapped = profile.map_event(
+            UiMode::Computer,
+            NormalizedInputEvent::Axis { axis_id: "STICK_LEFT_X", value: 0.3 },
+        ).unwrap().unwrap();
+        let routed = route_semantic_event(
+            ActionRoutingContext { mode: UiMode::Computer, foreground_application: Some(&app) },
+            mapped,
+        ).unwrap();
+        assert_eq!(routed.target, ActionTarget::ForegroundApplication);
+        app.stop();
+        assert_eq!(
+            route_semantic_event(
+                ActionRoutingContext { mode: UiMode::Computer, foreground_application: Some(&app) },
+                mapped,
+            ),
+            Err(RoutingError::NoForegroundApplication)
         );
     }
 
