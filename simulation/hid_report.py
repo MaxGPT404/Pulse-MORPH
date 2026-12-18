@@ -116,6 +116,8 @@ def build_gamepad_report(
     """
     if not isinstance(input_state, InputState):
         raise TypeError("Input state must be an InputState")
+    if not hasattr(input_state, "status") or not hasattr(input_state.status, "state"):
+        raise TypeError("Input state has an invalid device status")
     if input_state.status.state is not InputDeviceState.READY:
         raise RuntimeError("Input device must be READY to build a gamepad report")
     if not isinstance(button_bits, Mapping):
@@ -140,6 +142,12 @@ def build_gamepad_report(
             raise ValueError("Button bit positions must be unique")
         seen_bits.add(bit)
 
+    for button_id, pressed in input_state.buttons.items():
+        if not isinstance(button_id, str) or not button_id.strip():
+            raise ValueError("Input button IDs must be non-empty strings")
+        if not isinstance(pressed, bool):
+            raise TypeError("Input button states must be boolean")
+
     if set(input_state.buttons) - set(button_bits):
         missing = sorted(set(input_state.buttons) - set(button_bits))
         raise ValueError(f"Unmapped button IDs: {', '.join(missing)}")
@@ -152,6 +160,15 @@ def build_gamepad_report(
             raise ValueError(f"{label} IDs must be non-empty strings")
         if len(set(identifiers)) != expected:
             raise ValueError(f"{label} IDs must be unique")
+
+    unknown_axes = set(input_state.axes) - set(axis_ids)
+    if unknown_axes:
+        raise ValueError(f"Unmapped axis IDs: {', '.join(sorted(unknown_axes))}")
+    unknown_triggers = set(input_state.triggers) - set(trigger_ids)
+    if unknown_triggers:
+        raise ValueError(
+            f"Unmapped trigger IDs: {', '.join(sorted(unknown_triggers))}"
+        )
 
     buttons = 0
     for button_id, bit in button_bits.items():
