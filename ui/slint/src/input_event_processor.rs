@@ -40,7 +40,7 @@ impl InputEventProcessor {
                 if !self.connected.remove(device_id) {
                     return Err(InputEventProcessorError::DeviceNotConnected);
                 }
-                Ok(Some(ProcessedInputEvent::DeviceDisconnected { device_id: *device_id, reason: None }))
+                Ok(Some(ProcessedInputEvent::DeviceDisconnected { device_id: *device_id, reason: Some(message) }))
             }
             AdapterEvent::BackendError { message } => {
                 self.connected.clear();
