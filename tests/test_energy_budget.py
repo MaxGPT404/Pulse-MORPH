@@ -3,6 +3,7 @@
 import unittest
 
 from simulation.energy_budget import (
+    aggregate_load_profile,
     required_load_energy,
     required_nominal_battery_energy,
     runtime_hours,
@@ -27,8 +28,8 @@ class EnergyBudgetTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     required_load_energy(power, hours)
 
-    def test_efficiency_and_usable_fraction_must_be_in_open_closed_unit_interval(self):
-        for value in (0, -0.1, 1.01):
+    def test_efficiency_and_usable_fraction_must_be_valid(self):
+        for value in (0, -0.1, 1.01, float("nan"), float("inf")):
             with self.subTest(value=value):
                 with self.assertRaises(ValueError):
                     required_nominal_battery_energy(5, 2, value, 0.8)
@@ -46,6 +47,56 @@ class EnergyBudgetTests(unittest.TestCase):
             with self.subTest(efficiency=efficiency, usable=usable):
                 with self.assertRaises(ValueError):
                     runtime_hours(20, efficiency, usable, 5)
+
+    def test_aggregate_profile_calculates_weighted_average_and_peak_bound(self):
+        result = aggregate_load_profile([
+            {"id": "compute", "states": [
+                {"power_w": 8, "duty_fraction": 0.5},
+                {"power_w": 2, "duty_fraction": 0.3},
+            ]},
+            {"id": "display", "states": [
+                {"power_w": 3, "duty_fraction": 1.0},
+            ]},
+        ])
+        self.assertAlmostEqual(result["average_power_w"], 7.6)
+        self.assertEqual(result["conservative_peak_upper_bound_w"], 11)
+
+    def test_aggregate_profile_treats_unused_duty_as_off(self):
+        result = aggregate_load_profile([
+            {"id": "radio", "states": [
+                {"power_w": 2, "duty_fraction": 0.25},
+            ]},
+        ])
+        self.assertEqual(result["average_power_w"], 0.5)
+        self.assertEqual(result["conservative_peak_upper_bound_w"], 2)
+
+    def test_aggregate_profile_rejects_duty_over_one(self):
+        with self.assertRaises(ValueError):
+            aggregate_load_profile([{"id": "x", "states": [
+                {"power_w": 1, "duty_fraction": 0.7},
+                {"power_w": 1, "duty_fraction": 0.4},
+            ]}])
+
+    def test_aggregate_profile_rejects_invalid_power_and_duty(self):
+        invalid_states = [
+            {"power_w": -1, "duty_fraction": 0.5},
+            {"power_w": float("nan"), "duty_fraction": 0.5},
+            {"power_w": 1, "duty_fraction": 1.1},
+            {"power_w": 1, "duty_fraction": True},
+        ]
+        for state in invalid_states:
+            with self.subTest(state=state):
+                with self.assertRaises(ValueError):
+                    aggregate_load_profile([{"id": "x", "states": [state]}])
+
+    def test_aggregate_profile_rejects_duplicate_ids_and_empty_inputs(self):
+        with self.assertRaises(ValueError):
+            aggregate_load_profile([])
+        with self.assertRaises(ValueError):
+            aggregate_load_profile([
+                {"id": "x", "states": [{"power_w": 1, "duty_fraction": 1}]},
+                {"id": "x", "states": [{"power_w": 2, "duty_fraction": 1}]},
+            ])
 
 
 if __name__ == "__main__":
