@@ -224,6 +224,37 @@ class InputEventsTests(unittest.TestCase):
                 with self.assertRaises((TypeError, ValueError)):
                     InputState(min_trigger_interval_ms=value)
 
+    def test_diagnostics_report_input_state_and_filters(self):
+        self.input.apply_button_event(ButtonEvent("A", True, 10))
+        self.input.apply_button_event(ButtonEvent("B", False, 11))
+        self.input.apply_axis_event(AxisEvent("left_x", 0.8, 12))
+        self.input.apply_trigger_event(TriggerEvent("left", 0.6, 13))
+        report = self.input.diagnostics()
+
+        self.assertEqual(report["state"], "ready")
+        self.assertEqual(report["active_buttons"], ["A"])
+        self.assertEqual(report["buttons"], {"A": True, "B": False})
+        self.assertAlmostEqual(report["axes"]["left_x"], 0.782608695652174)
+        self.assertEqual(report["triggers"], {"left": 0.6})
+        self.assertEqual(report["filters"]["debounce_ms"], 20)
+        self.assertEqual(report["error_code"], None)
+
+    def test_diagnostics_preserve_error_and_clear_stale_controls(self):
+        self.input.apply_button_event(ButtonEvent("A", True, 10))
+        self.input.apply_axis_event(AxisEvent("left_x", 0.8, 11))
+        self.input.apply_trigger_event(TriggerEvent("left", 0.7, 12))
+        self.input.set_status(InputDeviceStatus(
+            InputDeviceState.ERROR, error_code="LINK_LOST", message="Link lost"
+        ))
+        report = self.input.diagnostics()
+
+        self.assertEqual(report["state"], "error")
+        self.assertEqual(report["error_code"], "LINK_LOST")
+        self.assertEqual(report["message"], "Link lost")
+        self.assertEqual(report["active_buttons"], [])
+        self.assertEqual(report["axes"], {})
+        self.assertEqual(report["triggers"], {})
+
     def test_disconnect_clears_held_buttons_axes_and_triggers(self):
         self.input.apply_button_event(ButtonEvent("A", True, 10))
         self.input.apply_axis_event(AxisEvent("left_x", 0.8, 11))
