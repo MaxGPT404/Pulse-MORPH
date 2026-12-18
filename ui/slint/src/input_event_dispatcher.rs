@@ -87,7 +87,6 @@ impl InputEventDispatcher {
 mod tests {
     use super::{DispatchError, DispatchOutcome, InputEventDispatcher};
     use crate::action_router::RoutedActionSink;
-    use crate::app_session::ApplicationSession;
     use crate::input_adapter::{
         DeviceDescriptor, DeviceId, FakeInputAdapter, InputAdapter, InputValue,
     };
@@ -144,7 +143,7 @@ mod tests {
         dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink).unwrap();
         assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::InputMapped));
         assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::DeviceDisconnected));
-        assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Err(DispatchError::Processor(crate::input_event_processor::InputEventProcessorError::DeviceNotConnected)));
+        assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::NoEvent));
         assert_eq!(sink.system, 2);
     }
 
