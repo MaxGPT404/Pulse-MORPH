@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::Duration;
 use crate::input_mapping::NormalizedInputEvent;
 
+/// Opaque identifier for one connection session; an adapter must never reuse it.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct DeviceId(pub u64);
 
@@ -311,6 +312,7 @@ mod tests {
     fn reconnect_requires_a_new_device_id_for_the_new_session() {
         let mut adapter = FakeInputAdapter::default();
         adapter.connect(device()).unwrap();
+        assert_eq!(adapter.connect(device()), Err(AdapterError::DeviceAlreadyConnected));
         adapter.input(
             DeviceId(7), Duration::from_secs(5),
             InputValue::Button { input_id: "BTN_A".into(), pressed: true },

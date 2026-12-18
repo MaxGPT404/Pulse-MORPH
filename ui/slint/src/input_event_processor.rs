@@ -5,7 +5,7 @@ use crate::input_adapter::{AdapterEvent, DeviceId};
 use crate::input_mapping::NormalizedInputEvent;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum InputEventProcessorError { DeviceAlreadyConnected, DeviceNotConnected, NonMonotonicTimestamp, BackendUnavailable, BackendAlreadyAvailable }
+pub enum InputEventProcessorError { DeviceAlreadyConnected, DeviceIdAlreadyRetired, DeviceNotConnected, NonMonotonicTimestamp, BackendUnavailable, BackendAlreadyAvailable }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ProcessedInputEvent<'a> {
     DeviceConnected { device_id: DeviceId },
@@ -16,12 +16,13 @@ pub enum ProcessedInputEvent<'a> {
 }
 pub struct InputEventProcessor {
     connected: HashSet<DeviceId>,
+    retired: HashSet<DeviceId>,
     last_timestamp: HashMap<DeviceId, Duration>,
     backend_available: bool,
 }
 impl Default for InputEventProcessor {
     fn default() -> Self {
-        Self { connected: HashSet::new(), last_timestamp: HashMap::new(), backend_available: true }
+        Self { connected: HashSet::new(), retired: HashSet::new(), last_timestamp: HashMap::new(), backend_available: true }
     }
 }
 impl InputEventProcessor {
@@ -29,6 +30,7 @@ impl InputEventProcessor {
         match event {
             AdapterEvent::DeviceConnected(descriptor) => {
                 if !self.backend_available { return Err(InputEventProcessorError::BackendUnavailable); }
+                if self.retired.contains(&descriptor.id) { return Err(InputEventProcessorError::DeviceIdAlreadyRetired); }
                 if !self.connected.insert(descriptor.id) { return Err(InputEventProcessorError::DeviceAlreadyConnected); }
                 Ok(Some(ProcessedInputEvent::DeviceConnected { device_id: descriptor.id }))
             }
@@ -43,6 +45,7 @@ impl InputEventProcessor {
             AdapterEvent::DeviceDisconnected { device_id } => {
                 if !self.backend_available { return Err(InputEventProcessorError::BackendUnavailable); }
                 if !self.connected.remove(device_id) { return Err(InputEventProcessorError::DeviceNotConnected); }
+                self.retired.insert(*device_id);
                 Ok(Some(ProcessedInputEvent::DeviceDisconnected { device_id: *device_id, reason: None }))
             }
             AdapterEvent::DeviceError { device_id, message } => {
@@ -50,11 +53,12 @@ impl InputEventProcessor {
                 if !self.connected.remove(device_id) {
                     return Err(InputEventProcessorError::DeviceNotConnected);
                 }
+                self.retired.insert(*device_id);
                 Ok(Some(ProcessedInputEvent::DeviceDisconnected { device_id: *device_id, reason: Some(message) }))
             }
             AdapterEvent::BackendError { message } => {
                 if !self.backend_available { return Err(InputEventProcessorError::BackendUnavailable); }
-                self.connected.clear();
+                self.retired.extend(self.connected.drain());
                 self.backend_available = false;
                 Ok(Some(ProcessedInputEvent::BackendReset { message }))
             }
@@ -94,6 +98,7 @@ mod tests {
         p.process(&connected()).unwrap();
         p.process(&input(100)).unwrap();
         p.process(&AdapterEvent::DeviceDisconnected { device_id: DeviceId(9) }).unwrap();
+        assert_eq!(p.process(&connected()), Err(InputEventProcessorError::DeviceIdAlreadyRetired));
 
         let next_session = AdapterEvent::DeviceConnected(DeviceDescriptor {
             id: DeviceId(10),
@@ -127,7 +132,7 @@ mod tests {
             Some(ProcessedInputEvent::DeviceDisconnected { device_id: DeviceId(9), reason: Some("device read failed") })
         );
         assert!(!p.is_connected(DeviceId(9)));
-        assert_eq!(p.process(&error), Err(InputEventProcessorError::DeviceNotConnected));
+        assert_eq!(p.process(&error), Err(InputEventProcessorError::DeviceIdAlreadyRetired));
     }
 
     #[test] fn device_error_for_unknown_device_is_rejected() {
@@ -144,6 +149,8 @@ mod tests {
         let mut p=InputEventProcessor::default(); p.process(&connected()).unwrap();
         assert_eq!(p.process(&AdapterEvent::BackendError{message:"backend stopped".into()}).unwrap(),Some(ProcessedInputEvent::BackendReset { message: "backend stopped" }));
         assert!(!p.is_connected(DeviceId(9)));
+        assert_eq!(p.process(&AdapterEvent::BackendRecovered), Ok(Some(ProcessedInputEvent::BackendRecovered)));
+        assert_eq!(p.process(&connected()), Err(InputEventProcessorError::DeviceIdAlreadyRetired));
     }
 
     #[test]
@@ -213,6 +220,7 @@ mod tests {
         assert_eq!(routed.target, ActionTarget::System);
         processor.process(&AdapterEvent::DeviceDisconnected { device_id: DeviceId(9) }).unwrap();
         assert_eq!(processor.process(&menu), Err(InputEventProcessorError::DeviceNotConnected));
+        assert_eq!(processor.process(&connected), Err(InputEventProcessorError::DeviceIdAlreadyRetired));
         let next_session = AdapterEvent::DeviceConnected(DeviceDescriptor { id: DeviceId(10), name: "test".into() });
         processor.process(&next_session).unwrap();
         let stale = AdapterEvent::Input { device_id: DeviceId(9), timestamp: Duration::from_millis(101), value: InputValue::Button { input_id: "BTN_MENU".into(), pressed: true } };
