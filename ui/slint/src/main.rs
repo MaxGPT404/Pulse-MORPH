@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 mod action_router;
 mod app_session;
-mod input_mapping;
+mod input_mapping;\nmod input_adapter;
 mod mode;
 
 use action_router::{route_semantic_event, ActionRoutingContext, ActionTarget};
