@@ -62,6 +62,9 @@ class HardwareAbstractionLayerTests(unittest.TestCase):
             ("display",),
         )
 
+    def test_description_contains_profile_kind(self):
+        self.assertEqual(self.hal.describe()["profile_kind"], "hardware")
+
     def test_description_contains_capabilities(self):
         self.assertEqual(
             self.hal.describe()["capabilities"],
