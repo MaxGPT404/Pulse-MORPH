@@ -85,7 +85,7 @@ class MorphDiagnosticsTests(unittest.TestCase):
             build_diagnostic_snapshot(other, self.ui)
         other_ui = UIModeController(other)
         with self.assertRaisesRegex(ValueError, "supplied UI controller"):
-            build_diagnostic_snapshot(self.system, other_ui, self.app, self.input)
+            build_diagnostic_snapshot(other, other_ui, self.app, self.input)
 
     def test_invalid_inputs_are_rejected(self):
         with self.assertRaisesRegex(TypeError, "MorphSystem"):
