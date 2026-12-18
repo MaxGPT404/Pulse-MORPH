@@ -297,6 +297,19 @@ mod tests {
         assert_eq!(
             profile.map_event(
                 crate::mode::UiMode::Computer,
+                NormalizedInputEvent::Axis {
+                    axis_id: "STICK_LEFT_X",
+                    value: 0.5,
+                },
+            ),
+            Ok(Some(SemanticInputEvent::Axis {
+                action_id: "pointer.move_x",
+                value: -0.5,
+            }))
+        );
+        assert_eq!(
+            profile.map_event(
+                crate::mode::UiMode::Computer,
                 NormalizedInputEvent::Trigger {
                     trigger_id: "TRIGGER_LEFT",
                     value: 0.75,
