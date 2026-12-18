@@ -62,7 +62,7 @@ pub fn route_semantic_event<'a>(
             if context.mode != UiMode::Computer {
                 return Err(RoutingError::WrongMode);
             }
-            if !context.foreground_application_active {
+            if !context.foreground_application.is_some_and(|session| session.state == ApplicationSessionState::Running && session.application.supports(context.mode)) {
                 return Err(RoutingError::NoForegroundApplication);
             }
             ActionTarget::ForegroundApplication
@@ -90,7 +90,7 @@ mod tests {
         dispatch_routed_event, route_semantic_event, ActionRoutingContext, ActionTarget,
         RoutedActionSink, RoutedSemanticEvent, RoutingError,
     };
-    use crate::app_session::{ApplicationDescriptor, ApplicationSession};
+    use crate::app_session::{ApplicationDescriptor, ApplicationSession, ApplicationSessionState};
     use crate::input_mapping::SemanticInputEvent;
     use crate::mode::UiMode;
 
