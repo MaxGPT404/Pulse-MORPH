@@ -92,11 +92,11 @@ class WokwiMatrixProjectTests(unittest.TestCase):
 
     def test_firmware_gpio_arrays_match_expected_matrix_pins(self):
         row_match = re.search(
-            r"rowPins\\[ROW_COUNT\\]\\s*=\\s*\\{([^}]+)\\}",
+            r"rowPins\[ROW_COUNT\]\s*=\s*\{([^}]+)\}",
             self.source,
         )
         column_match = re.search(
-            r"columnPins\\[COLUMN_COUNT\\]\\s*=\\s*\\{([^}]+)\\}",
+            r"columnPins\[COLUMN_COUNT\]\s*=\s*\{([^}]+)\}",
             self.source,
         )
         self.assertIsNotNone(row_match)
