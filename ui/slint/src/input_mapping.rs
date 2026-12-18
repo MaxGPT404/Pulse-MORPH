@@ -41,18 +41,28 @@ pub struct TriggerBinding {
 }
 
 impl InputMappingProfile {
-    pub fn button_action(
-        &self,
-        mode: UiMode,
-        input_id: &str,
-        pressed: bool,
-    ) -> Option<&str> {
-        if !pressed {
-            return None;
-        }
+    pub fn button_action(&self, mode: UiMode, input_id: &str) -> Option<&str> {
         self.button_bindings
             .iter()
             .find(|binding| binding.mode == mode && binding.input_id == input_id)
+            .map(|binding| binding.action_id.as_str())
+    }
+
+    pub fn axis_action(
+        &self,
+        mode: UiMode,
+        axis_id: &str,
+    ) -> Option<(&str, bool)> {
+        self.axis_bindings
+            .iter()
+            .find(|binding| binding.mode == mode && binding.axis_id == axis_id)
+            .map(|binding| (binding.action_id.as_str(), binding.invert))
+    }
+
+    pub fn trigger_action(&self, mode: UiMode, trigger_id: &str) -> Option<&str> {
+        self.trigger_bindings
+            .iter()
+            .find(|binding| binding.mode == mode && binding.trigger_id == trigger_id)
             .map(|binding| binding.action_id.as_str())
     }
 
@@ -135,31 +145,36 @@ mod tests {
         let profile = InputMappingProfile::from_json(EXAMPLE).unwrap();
         assert_eq!(
             profile.button_action(
-                crate::mode::UiMode::ConsoleGame, "BTN_MENU", true
+                crate::mode::UiMode::ConsoleGame, "BTN_MENU"
             ),
             Some("system.switch_mode")
         );
         assert_eq!(
             profile.button_action(
-                crate::mode::UiMode::Computer, "BTN_MENU", true
+                crate::mode::UiMode::Computer, "BTN_MENU"
             ),
             Some("system.switch_mode")
         );
     }
 
     #[test]
-    fn released_or_unknown_buttons_do_not_dispatch_actions() {
+    fn unknown_button_has_no_action() {
         let profile = InputMappingProfile::from_json(EXAMPLE).unwrap();
         assert_eq!(
-            profile.button_action(
-                crate::mode::UiMode::ConsoleGame, "BTN_MENU", false
-            ),
+            profile.button_action(crate::mode::UiMode::ConsoleGame, "UNKNOWN"),
             None
         );
+    }
+
+    #[test]
+    fn axis_and_trigger_sources_resolve_to_semantic_actions() {
+        let profile = InputMappingProfile::from_json(EXAMPLE).unwrap();
         assert_eq!(
-            profile.button_action(
-                crate::mode::UiMode::ConsoleGame, "UNKNOWN", true
-            ),
+            profile.axis_action(crate::mode::UiMode::ConsoleGame, "STICK_LEFT_X"),
+            Some(("game.move_x", false))
+        );
+        assert_eq!(
+            profile.trigger_action(crate::mode::UiMode::ConsoleGame, "left"),
             None
         );
     }
