@@ -1,6 +1,6 @@
 export component MainWindow inherits Window {
     in-out property <string> mode_label: "CONSOLE / GAME";
-    callback switch_mode_requested();
+    callback semantic_action_requested(string action_id);
 
     title: "Pulse MORPH";
     width: 720px;
@@ -47,13 +47,13 @@ export component MainWindow inherits Window {
 
             TouchArea {
                 clicked => {
-                    root.switch_mode_requested();
+                    root.semantic_action_requested("system.switch_mode");
                 }
             }
         }
 
         Text {
-            text: "Host prototype • logical mode switch only";
+            text: "Host prototype • semantic action routing";
             color: #9ca3af;
             font-size: 12px;
         }
