@@ -93,5 +93,22 @@ int main() {
                   });
   assert(rollover_event);
 
+  // State queries outside the configured matrix must fail safely.
+  bool out_of_range_thrown = false;
+  try {
+    all_keys.is_pressed(5, 0);
+  } catch (const std::out_of_range&) {
+    out_of_range_thrown = true;
+  }
+  assert(out_of_range_thrown);
+
+  out_of_range_thrown = false;
+  try {
+    all_keys.is_pressed(0, 4);
+  } catch (const std::out_of_range&) {
+    out_of_range_thrown = true;
+  }
+  assert(out_of_range_thrown);
+
   return 0;
 }
