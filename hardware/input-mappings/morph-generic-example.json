@@ -12,6 +12,16 @@
       "mode": "computer",
       "input_id": "BTN_1",
       "action_id": "ui.enter"
+    },
+    {
+      "mode": "console_game",
+      "input_id": "BTN_MENU",
+      "action_id": "system.switch_mode"
+    },
+    {
+      "mode": "computer",
+      "input_id": "BTN_MENU",
+      "action_id": "system.switch_mode"
     }
   ],
   "axis_bindings": [
