@@ -79,6 +79,8 @@ class UIModeControllerTests(unittest.TestCase):
             UIModeController(None)
         with self.assertRaisesRegex(TypeError, "UIMode"):
             self.controller.set_mode("computer")
+        with self.assertRaisesRegex(TypeError, "Current mode"):
+            UIModeController(self.system, current_mode="computer")
 
     def test_switch_requires_initial_mode(self):
         self.system.boot()
