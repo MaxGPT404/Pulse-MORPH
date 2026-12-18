@@ -231,7 +231,7 @@ mod tests {
         );
         assert_eq!(
             profile.axis_action(crate::mode::UiMode::Computer, "STICK_LEFT_X"),
-            Some(("pointer.move_x", false))
+            Some(("pointer.move_x", true))
         );
         assert_eq!(
             profile.trigger_action(
