@@ -46,3 +46,4 @@ A modular, repairable Linux-based handheld computer and gaming platform.
 - [Реестр энергопотребления](hardware/энергетический-бюджет.json) — шаблон параметров подсистем и режимов измерения.
 - [Матрица критичности служб MORPH](Матрица%20критичности%20служб%20MORPH.md) — уровни готовности, критичность подсистем и безопасные зависимости.
 - [Тестовый профиль оборудования MORPH](hardware/profiles/morph-software-test.json) — виртуальный профиль для автоматических тестов, не описание физической платы.
+- [Модель режимов Pulse MORPH UI](simulation/ui_modes.py) — логическое переключение Console/Game и Computer без перезапуска системы.
