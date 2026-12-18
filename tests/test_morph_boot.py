@@ -125,6 +125,9 @@ class MorphBootTests(unittest.TestCase):
         self.assertEqual(
             status["hardware_profile"]["profile_id"], "morph-software-test"
         )
+        self.assertEqual(
+            status["hardware_profile"]["profile_kind"], "software_test"
+        )
         self.assertFalse(status["ready"])
 
     def test_diagnostics_show_boot_progress(self):
