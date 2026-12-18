@@ -40,6 +40,20 @@ pub struct TriggerBinding {
     pub action_id: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum NormalizedInputEvent<'a> {
+    Button { input_id: &'a str, pressed: bool },
+    Axis { axis_id: &'a str, value: f32 },
+    Trigger { trigger_id: &'a str, value: f32 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SemanticInputEvent<'a> {
+    Button { action_id: &'a str, pressed: bool },
+    Axis { action_id: &'a str, value: f32 },
+    Trigger { action_id: &'a str, value: f32 },
+}
+
 impl InputMappingProfile {
     pub fn button_action(&self, mode: UiMode, input_id: &str) -> Option<&str> {
         self.button_bindings
@@ -64,6 +78,48 @@ impl InputMappingProfile {
             .iter()
             .find(|binding| binding.mode == mode && binding.trigger_id == trigger_id)
             .map(|binding| binding.action_id.as_str())
+    }
+
+    pub fn map_event<'a>(
+        &'a self,
+        mode: UiMode,
+        event: NormalizedInputEvent<'_>,
+    ) -> Result<Option<SemanticInputEvent<'a>>, &'static str> {
+        match event {
+            NormalizedInputEvent::Button { input_id, pressed } => {
+                if input_id.trim().is_empty() {
+                    return Err("Button input ID must not be empty");
+                }
+                Ok(self.button_action(mode, input_id).map(|action_id| {
+                    SemanticInputEvent::Button { action_id, pressed }
+                }))
+            }
+            NormalizedInputEvent::Axis { axis_id, value } => {
+                if axis_id.trim().is_empty() {
+                    return Err("Axis input ID must not be empty");
+                }
+                if !value.is_finite() || !(-1.0..=1.0).contains(&value) {
+                    return Err("Axis value must be finite and between -1.0 and 1.0");
+                }
+                Ok(self.axis_action(mode, axis_id).map(|(action_id, invert)| {
+                    SemanticInputEvent::Axis {
+                        action_id,
+                        value: if invert { -value } else { value },
+                    }
+                }))
+            }
+            NormalizedInputEvent::Trigger { trigger_id, value } => {
+                if trigger_id.trim().is_empty() {
+                    return Err("Trigger input ID must not be empty");
+                }
+                if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+                    return Err("Trigger value must be finite and between 0.0 and 1.0");
+                }
+                Ok(self.trigger_action(mode, trigger_id).map(|action_id| {
+                    SemanticInputEvent::Trigger { action_id, value }
+                }))
+            }
+        }
     }
 
     pub fn from_json(source: &str) -> Result<Self, String> {
@@ -127,7 +183,7 @@ impl InputMappingProfile {
 
 #[cfg(test)]
 mod tests {
-    use super::InputMappingProfile;
+    use super::{InputMappingProfile, NormalizedInputEvent, SemanticInputEvent};
 
     const EXAMPLE: &str =
         include_str!("../../../hardware/input-mappings/morph-generic-example.json");
@@ -188,6 +244,88 @@ mod tests {
                 crate::mode::UiMode::Computer, "TRIGGER_LEFT"
             ),
             Some("pointer.pressure")
+        );
+    }
+
+    #[test]
+    fn normalized_button_events_preserve_press_and_release() {
+        let profile = InputMappingProfile::from_json(EXAMPLE).unwrap();
+        assert_eq!(
+            profile.map_event(
+                crate::mode::UiMode::ConsoleGame,
+                NormalizedInputEvent::Button {
+                    input_id: "BTN_MENU",
+                    pressed: true,
+                },
+            ),
+            Ok(Some(SemanticInputEvent::Button {
+                action_id: "system.switch_mode",
+                pressed: true,
+            }))
+        );
+        assert_eq!(
+            profile.map_event(
+                crate::mode::UiMode::Computer,
+                NormalizedInputEvent::Button {
+                    input_id: "BTN_MENU",
+                    pressed: false,
+                },
+            ),
+            Ok(Some(SemanticInputEvent::Button {
+                action_id: "system.switch_mode",
+                pressed: false,
+            }))
+        );
+    }
+
+    #[test]
+    fn normalized_axis_and_trigger_events_are_mapped() {
+        let profile = InputMappingProfile::from_json(EXAMPLE).unwrap();
+        assert_eq!(
+            profile.map_event(
+                crate::mode::UiMode::ConsoleGame,
+                NormalizedInputEvent::Axis {
+                    axis_id: "STICK_LEFT_X",
+                    value: 0.5,
+                },
+            ),
+            Ok(Some(SemanticInputEvent::Axis {
+                action_id: "game.move_x",
+                value: 0.5,
+            }))
+        );
+        assert_eq!(
+            profile.map_event(
+                crate::mode::UiMode::Computer,
+                NormalizedInputEvent::Trigger {
+                    trigger_id: "TRIGGER_LEFT",
+                    value: 0.75,
+                },
+            ),
+            Ok(Some(SemanticInputEvent::Trigger {
+                action_id: "pointer.pressure",
+                value: 0.75,
+            }))
+        );
+    }
+
+    #[test]
+    fn normalized_events_reject_invalid_ranges_and_unknown_sources() {
+        let profile = InputMappingProfile::from_json(EXAMPLE).unwrap();
+        assert!(profile.map_event(
+            crate::mode::UiMode::ConsoleGame,
+            NormalizedInputEvent::Axis { axis_id: "STICK_LEFT_X", value: f32::NAN }
+        ).is_err());
+        assert!(profile.map_event(
+            crate::mode::UiMode::ConsoleGame,
+            NormalizedInputEvent::Trigger { trigger_id: "TRIGGER_LEFT", value: 1.1 }
+        ).is_err());
+        assert_eq!(
+            profile.map_event(
+                crate::mode::UiMode::ConsoleGame,
+                NormalizedInputEvent::Button { input_id: "UNKNOWN", pressed: true }
+            ),
+            Ok(None)
         );
     }
 
