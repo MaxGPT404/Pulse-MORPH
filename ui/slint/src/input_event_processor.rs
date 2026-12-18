@@ -37,7 +37,9 @@ impl InputEventProcessor {
                 Ok(Some(ProcessedInputEvent::DeviceDisconnected { device_id: *device_id }))
             }
             AdapterEvent::DeviceError { device_id, .. } => {
-                self.connected.remove(device_id);
+                if !self.connected.remove(device_id) {
+                    return Err(InputEventProcessorError::DeviceNotConnected);
+                }
                 Ok(Some(ProcessedInputEvent::DeviceDisconnected { device_id: *device_id }))
             }
             AdapterEvent::BackendError { .. } => {
@@ -74,6 +76,31 @@ mod tests {
         p.process(&AdapterEvent::DeviceDisconnected{device_id:DeviceId(9)}).unwrap(); p.process(&connected()).unwrap();
         assert_eq!(p.process(&input(99)),Err(InputEventProcessorError::NonMonotonicTimestamp)); assert!(p.process(&input(101)).is_ok());
     }
+    #[test] fn device_error_invalidates_only_a_connected_device() {
+        let mut p = InputEventProcessor::default();
+        p.process(&connected()).unwrap();
+        let error = AdapterEvent::DeviceError {
+            device_id: DeviceId(9),
+            message: "device read failed".into(),
+        };
+        assert_eq!(
+            p.process(&error).unwrap(),
+            Some(ProcessedInputEvent::DeviceDisconnected { device_id: DeviceId(9) })
+        );
+        assert!(!p.is_connected(DeviceId(9)));
+        assert_eq!(p.process(&error), Err(InputEventProcessorError::DeviceNotConnected));
+    }
+
+    #[test] fn device_error_for_unknown_device_is_rejected() {
+        let mut p = InputEventProcessor::default();
+        let error = AdapterEvent::DeviceError {
+            device_id: DeviceId(9),
+            message: "stale error".into(),
+        };
+        assert_eq!(p.process(&error), Err(InputEventProcessorError::DeviceNotConnected));
+        assert!(!p.is_connected(DeviceId(9)));
+    }
+
     #[test] fn backend_error_invalidates_all_devices() {
         let mut p=InputEventProcessor::default(); p.process(&connected()).unwrap();
         assert_eq!(p.process(&AdapterEvent::BackendError{message:"backend stopped".into()}).unwrap(),Some(ProcessedInputEvent::BackendReset));
