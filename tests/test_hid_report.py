@@ -69,6 +69,32 @@ class HidReportTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "two triggers"):
             pack_gamepad_report(0, 8, (0, 0, 0, 0), (0,))
 
+    def test_non_sequence_axes_and_triggers_are_rejected(self):
+        with self.assertRaisesRegex(TypeError, "Axes must be a sequence"):
+            pack_gamepad_report(0, 8, None, (0, 0))
+        with self.assertRaisesRegex(TypeError, "Triggers must be a sequence"):
+            pack_gamepad_report(0, 8, (0, 0, 0, 0), "00")
+
+    def test_boolean_hat_is_rejected(self):
+        with self.assertRaisesRegex(TypeError, "Hat value"):
+            pack_gamepad_report(0, True, (0, 0, 0, 0), (0, 0))
+
+    def test_boolean_axis_and_trigger_values_are_rejected(self):
+        with self.assertRaisesRegex(TypeError, "Axis value"):
+            pack_gamepad_report(0, 8, (True, 0, 0, 0), (0, 0))
+        with self.assertRaisesRegex(TypeError, "Trigger value"):
+            pack_gamepad_report(0, 8, (0, 0, 0, 0), (False, 0))
+
+    def test_normalized_converters_reject_non_numeric_values(self):
+        with self.assertRaisesRegex(TypeError, "Axis value"):
+            normalized_axis_to_int16("0.5")
+        with self.assertRaisesRegex(TypeError, "Trigger value"):
+            normalized_trigger_to_uint8("0.5")
+        with self.assertRaisesRegex(TypeError, "Axis value"):
+            normalized_axis_to_int16(True)
+        with self.assertRaisesRegex(TypeError, "Trigger value"):
+            normalized_trigger_to_uint8(False)
+
     def test_button_range_is_checked(self):
         for value in (-1, 0x10000):
             with self.subTest(value=value):
