@@ -20,8 +20,8 @@ class SlintPrototypeManifestTests(unittest.TestCase):
 
     def test_ui_emits_semantic_action_instead_of_hardcoded_mode_switch(self):
         ui = (PROJECT / "ui" / "main.slint").read_text(encoding="utf-8")
-        self.assertIn("callback semantic_action_requested(string)", ui)
-        self.assertIn('root.semantic_action_requested("system.switch_mode")', ui)
+        self.assertIn("callback input_source_requested(string)", ui)
+        self.assertIn('root.input_source_requested("BTN_MENU")', ui)
         self.assertIn('mode_label: "CONSOLE / GAME"', ui)
         self.assertIn("TouchArea", ui)
 
@@ -37,7 +37,8 @@ class SlintPrototypeManifestTests(unittest.TestCase):
     def test_rust_routes_semantic_action_and_runs_window(self):
         source = (PROJECT / "src" / "main.rs").read_text(encoding="utf-8")
         mode = (PROJECT / "src" / "mode.rs").read_text(encoding="utf-8")
-        self.assertIn("on_semantic_action_requested", source)
+        self.assertIn("on_input_source_requested", source)
+        self.assertIn("button_action", source)
         self.assertIn("dispatch_action", source)
         self.assertIn('"system.switch_mode"', mode)
         self.assertIn('"Unknown semantic action"', mode)
