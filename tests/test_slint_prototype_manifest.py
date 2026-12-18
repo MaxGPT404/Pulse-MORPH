@@ -18,18 +18,20 @@ class SlintPrototypeManifestTests(unittest.TestCase):
         build_script = (PROJECT / "build.rs").read_text(encoding="utf-8")
         self.assertIn('slint_build::compile("ui/main.slint")', build_script)
 
-    def test_ui_declares_both_modes_and_switch_callback(self):
+    def test_ui_emits_semantic_action_instead_of_hardcoded_mode_switch(self):
         ui = (PROJECT / "ui" / "main.slint").read_text(encoding="utf-8")
-        self.assertIn('callback switch_mode_requested()', ui)
-        self.assertIn('"CONSOLE / GAME"', ui)
+        self.assertIn("callback semantic_action_requested(string action_id)", ui)
+        self.assertIn('root.semantic_action_requested("system.switch_mode")', ui)
+        self.assertIn('mode_label: "CONSOLE / GAME"', ui)
         self.assertIn("TouchArea", ui)
-        mode = (PROJECT / "src" / "mode.rs").read_text(encoding="utf-8")
-        self.assertIn('"COMPUTER"', mode)
 
-    def test_rust_application_connects_callback_and_runs_window(self):
+    def test_rust_routes_semantic_action_and_runs_window(self):
         source = (PROJECT / "src" / "main.rs").read_text(encoding="utf-8")
-        self.assertIn("on_switch_mode_requested", source)
-        self.assertIn("set_mode_label", source)
+        mode = (PROJECT / "src" / "mode.rs").read_text(encoding="utf-8")
+        self.assertIn("on_semantic_action_requested", source)
+        self.assertIn("dispatch_action", source)
+        self.assertIn('"system.switch_mode"', mode)
+        self.assertIn('"Unknown semantic action"', mode)
         self.assertIn("window.run()", source)
 
     def test_readme_does_not_claim_hardware_validation(self):
