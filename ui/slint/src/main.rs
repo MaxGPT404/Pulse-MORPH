@@ -4,7 +4,7 @@ use std::rc::Rc;
 mod input_mapping;
 mod mode;
 
-use input_mapping::InputMappingProfile;
+use input_mapping::{InputMappingProfile, NormalizedInputEvent, SemanticInputEvent};
 use mode::{dispatch_action, UiMode};
 
 slint::include_modules!();
@@ -25,8 +25,14 @@ fn main() -> Result<(), slint::PlatformError> {
 
     window.on_input_source_requested(move |input_id| {
         let active_mode = mode_state.get();
-        if let Some(action_id) =
-            profile_state.button_action(active_mode, input_id.as_str())
+        let event = NormalizedInputEvent::Button {
+            input_id: input_id.as_str(),
+            pressed: true,
+        };
+        if let Ok(Some(SemanticInputEvent::Button {
+            action_id,
+            pressed: true,
+        })) = profile_state.map_event(active_mode, event)
         {
             if let Ok(next_mode) = dispatch_action(active_mode, action_id) {
                 mode_state.set(next_mode);
