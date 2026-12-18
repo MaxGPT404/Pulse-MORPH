@@ -1,4 +1,5 @@
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -75,12 +76,45 @@ class WokwiMatrixProjectTests(unittest.TestCase):
         }
         self.assertEqual(actual, expected)
 
+    def test_connections_are_unique_and_reference_existing_parts(self):
+        connections = self.diagram["connections"]
+        endpoints = [(item[0], item[1]) for item in connections]
+        self.assertEqual(len(endpoints), len(set(endpoints)))
+
+        part_ids = {part["id"] for part in self.diagram["parts"]}
+        for connection in connections:
+            self.assertEqual(len(connection), 4)
+            for endpoint in connection[:2]:
+                part_id, separator, pin = endpoint.partition(":")
+                self.assertTrue(separator)
+                self.assertTrue(pin)
+                self.assertIn(part_id, part_ids)
+
+    def test_firmware_gpio_arrays_match_expected_matrix_pins(self):
+        row_match = re.search(
+            r"rowPins\\[ROW_COUNT\\]\\s*=\\s*\\{([^}]+)\\}",
+            self.source,
+        )
+        column_match = re.search(
+            r"columnPins\\[COLUMN_COUNT\\]\\s*=\\s*\\{([^}]+)\\}",
+            self.source,
+        )
+        self.assertIsNotNone(row_match)
+        self.assertIsNotNone(column_match)
+        rows = [int(value.strip()) for value in row_match.group(1).split(",")]
+        columns = [int(value.strip()) for value in column_match.group(1).split(",")]
+        self.assertEqual(rows, [8, 9, 10, 11, 12])
+        self.assertEqual(columns, [13, 14, 21, 15])
+        self.assertEqual(len(rows + columns), len(set(rows + columns)))
+
     def test_firmware_uses_same_gpio_assignment_and_debounce(self):
         for fragment in (
-            "{8, 9, 10, 11, 12}",
-            "{13, 14, 21, 15}",
             "DEBOUNCE_MS = 20",
             "SCAN_INTERVAL_MS = 2",
+            "INPUT_PULLUP",
+            "pinMode(rowPins[row], OUTPUT)",
+            "digitalWrite(rowPins[row], LOW)",
+            "pinMode(rowPins[row], INPUT)",
             "PRESS K",
             "RELEASE K",
         ):
