@@ -87,5 +87,17 @@ class SlintPrototypeManifestTests(unittest.TestCase):
         self.assertIn("RK3588S2", readme)
 
 
+    def test_input_event_dispatcher_connects_adapter_processor_mapping_and_router(self):
+        dispatcher = (PROJECT / "src" / "input_event_dispatcher.rs").read_text(encoding="utf-8")
+        self.assertIn("InputEventProcessor", dispatcher)
+        self.assertIn("profile.map_event", dispatcher)
+        self.assertIn("route_semantic_event", dispatcher)
+        self.assertIn("dispatch_routed_event", dispatcher)
+        self.assertIn("message: message.to_owned()", dispatcher)
+        self.assertIn("reason: reason.map(str::to_owned)", dispatcher)
+        self.assertIn("backend_failure_requires_recovery_before_dispatch_continues", dispatcher)
+        self.assertIn("device_error_reason_is_preserved_for_diagnostics", dispatcher)
+
+
 if __name__ == "__main__":
     unittest.main()

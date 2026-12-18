@@ -12,14 +12,14 @@ use crate::input_event_processor::{
 use crate::input_mapping::InputMappingProfile;
 use crate::mode::UiMode;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum DispatchOutcome {
     NoEvent,
-    DeviceConnected,
+    DeviceConnected { device_id: crate::input_adapter::DeviceId },
     InputMapped,
     InputUnmapped,
-    DeviceDisconnected,
-    BackendReset,
+    DeviceDisconnected { device_id: crate::input_adapter::DeviceId, reason: Option<String> },
+    BackendReset { message: String },
     BackendRecovered,
 }
 
@@ -55,14 +55,14 @@ impl InputEventDispatcher {
 
         match processed {
             None => Ok(DispatchOutcome::NoEvent),
-            Some(ProcessedInputEvent::DeviceConnected { .. }) => {
-                Ok(DispatchOutcome::DeviceConnected)
+            Some(ProcessedInputEvent::DeviceConnected { device_id }) => {
+                Ok(DispatchOutcome::DeviceConnected { device_id })
             }
-            Some(ProcessedInputEvent::DeviceDisconnected { .. }) => {
-                Ok(DispatchOutcome::DeviceDisconnected)
+            Some(ProcessedInputEvent::DeviceDisconnected { device_id, reason }) => {
+                Ok(DispatchOutcome::DeviceDisconnected { device_id, reason: reason.map(str::to_owned) })
             }
-            Some(ProcessedInputEvent::BackendReset { .. }) => {
-                Ok(DispatchOutcome::BackendReset)
+            Some(ProcessedInputEvent::BackendReset { message }) => {
+                Ok(DispatchOutcome::BackendReset { message: message.to_owned() })
             }
             Some(ProcessedInputEvent::BackendRecovered) => {
                 Ok(DispatchOutcome::BackendRecovered)
@@ -120,7 +120,7 @@ mod tests {
         let mut dispatcher = InputEventDispatcher::default();
         let mut sink = Sink::default();
 
-        assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::DeviceConnected));
+        assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::DeviceConnected { device_id: DeviceId(1) }));
         assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::InputMapped));
         assert_eq!(sink.system, 1);
         assert_eq!(sink.shell + sink.application, 0);
@@ -142,7 +142,7 @@ mod tests {
         dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink).unwrap();
         dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink).unwrap();
         assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::InputMapped));
-        assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::DeviceDisconnected));
+        assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::DeviceDisconnected { device_id: DeviceId(1), reason: None }));
         assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::NoEvent));
         assert_eq!(sink.system, 2);
     }
@@ -157,10 +157,22 @@ mod tests {
         let mut dispatcher = InputEventDispatcher::default();
         let mut sink = Sink::default();
 
-        assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::DeviceConnected));
-        assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::BackendReset));
+        assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::DeviceConnected { device_id: DeviceId(1) }));
+        assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::BackendReset { message: "test failure".into() }));
         assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::BackendRecovered));
         assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::NoEvent));
+    }
+
+    #[test]
+    fn device_error_reason_is_preserved_for_diagnostics() {
+        let profile = InputMappingProfile::from_json(PROFILE).unwrap();
+        let mut adapter = FakeInputAdapter::default();
+        adapter.connect(device()).unwrap();
+        adapter.fail_device(DeviceId(1), "controller read failed".into()).unwrap();
+        let mut dispatcher = InputEventDispatcher::default();
+        let mut sink = Sink::default();
+        assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::DeviceConnected { device_id: DeviceId(1) }));
+        assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::DeviceDisconnected { device_id: DeviceId(1), reason: Some("controller read failed".into()) }));
     }
 
     #[test]
