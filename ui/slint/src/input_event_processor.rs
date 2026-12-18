@@ -5,27 +5,31 @@ use crate::input_adapter::{AdapterEvent, DeviceId};
 use crate::input_mapping::NormalizedInputEvent;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum InputEventProcessorError { DeviceAlreadyConnected, DeviceNotConnected, NonMonotonicTimestamp }
+pub enum InputEventProcessorError { DeviceAlreadyConnected, DeviceNotConnected, NonMonotonicTimestamp, BackendUnavailable, BackendAlreadyAvailable }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ProcessedInputEvent<'a> {
     DeviceConnected { device_id: DeviceId },
     Input { device_id: DeviceId, timestamp: Duration, event: NormalizedInputEvent<'a> },
     DeviceDisconnected { device_id: DeviceId, reason: Option<&'a str> },
     BackendReset { message: &'a str },
+    BackendRecovered,
 }
 #[derive(Default)]
 pub struct InputEventProcessor {
     connected: HashSet<DeviceId>,
     last_timestamp: HashMap<DeviceId, Duration>,
+    backend_available: bool,
 }
 impl InputEventProcessor {
     pub fn process<'a>(&mut self, event: &'a AdapterEvent) -> Result<Option<ProcessedInputEvent<'a>>, InputEventProcessorError> {
         match event {
             AdapterEvent::DeviceConnected(descriptor) => {
+                if !self.backend_available { return Err(InputEventProcessorError::BackendUnavailable); }
                 if !self.connected.insert(descriptor.id) { return Err(InputEventProcessorError::DeviceAlreadyConnected); }
                 Ok(Some(ProcessedInputEvent::DeviceConnected { device_id: descriptor.id }))
             }
             AdapterEvent::Input { device_id, timestamp, .. } => {
+                if !self.backend_available { return Err(InputEventProcessorError::BackendUnavailable); }
                 if !self.connected.contains(device_id) { return Err(InputEventProcessorError::DeviceNotConnected); }
                 if self.last_timestamp.get(device_id).is_some_and(|last| timestamp < last) { return Err(InputEventProcessorError::NonMonotonicTimestamp); }
                 self.last_timestamp.insert(*device_id, *timestamp);
@@ -44,7 +48,13 @@ impl InputEventProcessor {
             }
             AdapterEvent::BackendError { message } => {
                 self.connected.clear();
+                self.backend_available = false;
                 Ok(Some(ProcessedInputEvent::BackendReset { message }))
+            }
+            AdapterEvent::BackendRecovered => {
+                if self.backend_available { return Err(InputEventProcessorError::BackendAlreadyAvailable); }
+                self.backend_available = true;
+                Ok(Some(ProcessedInputEvent::BackendRecovered))
             }
         }
     }
@@ -105,6 +115,26 @@ mod tests {
         let mut p=InputEventProcessor::default(); p.process(&connected()).unwrap();
         assert_eq!(p.process(&AdapterEvent::BackendError{message:"backend stopped".into()}).unwrap(),Some(ProcessedInputEvent::BackendReset { message: "backend stopped" }));
         assert!(!p.is_connected(DeviceId(9)));
+    }
+
+    #[test]
+    fn backend_must_recover_before_devices_can_reconnect() {
+        let mut p = InputEventProcessor::default();
+        p.process(&connected()).unwrap();
+        p.process(&AdapterEvent::BackendError { message: "backend stopped".into() }).unwrap();
+        assert_eq!(p.process(&connected()), Err(InputEventProcessorError::BackendUnavailable));
+        assert_eq!(p.process(&input(1)), Err(InputEventProcessorError::BackendUnavailable));
+        assert_eq!(p.process(&AdapterEvent::BackendRecovered), Ok(Some(ProcessedInputEvent::BackendRecovered)));
+        assert!(p.process(&connected()).is_ok());
+    }
+
+    #[test]
+    fn duplicate_backend_recovery_is_rejected() {
+        let mut p = InputEventProcessor::default();
+        assert_eq!(
+            p.process(&AdapterEvent::BackendRecovered),
+            Err(InputEventProcessorError::BackendAlreadyAvailable)
+        );
     }
 
     #[test]
