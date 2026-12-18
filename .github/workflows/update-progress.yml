@@ -21,6 +21,7 @@ jobs:
         run: |
           python -m json.tool hardware/project-progress.json > /dev/null
           python tools/update_progress.py
+          python -m unittest tests/test_progress_dashboard.py
       - name: Зафиксировать обновлённую витрину
         run: |
           if ! git diff --quiet -- README.md "Прогресс проекта.md"; then
