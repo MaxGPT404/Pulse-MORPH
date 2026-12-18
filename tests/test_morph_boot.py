@@ -204,7 +204,7 @@ class MorphBootTests(unittest.TestCase):
         report = morph.status_report()
         self.assertIn("Failed component: kernel", report)
         self.assertIn("Boot error: kernel failed", report)
-        self.assertIn("Ready: NO", report)
+        self.assertIn("System ready: NO", report)
 
 
 if __name__ == "__main__":
