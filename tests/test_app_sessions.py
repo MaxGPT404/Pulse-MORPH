@@ -129,6 +129,14 @@ class ApplicationSessionTests(unittest.TestCase):
         with self.assertRaisesRegex(TypeError, "ApplicationDescriptor"):
             self.manager.launch("game")
 
+    def test_failure_requires_an_active_session(self):
+        with self.assertRaisesRegex(RuntimeError, "No active application"):
+            self.manager.mark_failed("failure")
+        self.manager.launch(self.game)
+        self.manager.stop()
+        with self.assertRaisesRegex(RuntimeError, "No active application"):
+            self.manager.mark_failed("failure")
+
     def test_failure_reason_must_be_non_empty(self):
         self.manager.launch(self.game)
         for value in ("", " ", None):
