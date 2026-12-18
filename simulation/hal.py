@@ -59,6 +59,8 @@ class HardwareProfile:
         """Build a profile from the versioned JSON-compatible representation."""
         if not isinstance(data, Mapping):
             raise TypeError("Hardware profile data must be a mapping")
+        if any(not isinstance(key, str) for key in data):
+            raise TypeError("Hardware profile field names must be strings")
 
         expected = {
             "schema_version", "profile_id", "name", "profile_version",
