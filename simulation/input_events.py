@@ -9,6 +9,13 @@ from enum import Enum
 import math
 
 
+def _validate_non_negative_integer(value: int, name: str) -> None:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"{name} must be an integer")
+    if value < 0:
+        raise ValueError(f"{name} cannot be negative")
+
+
 class InputDeviceState(Enum):
     """CONNECTED means detected; READY means events may be accepted."""
 
@@ -25,12 +32,13 @@ class ButtonEvent:
     timestamp_ms: int
 
     def __post_init__(self) -> None:
+        if not isinstance(self.button_id, str):
+            raise TypeError("Button ID must be a string")
         if not self.button_id.strip():
             raise ValueError("Button ID cannot be empty")
         if not isinstance(self.pressed, bool):
             raise TypeError("Button state must be boolean")
-        if self.timestamp_ms < 0:
-            raise ValueError("Event timestamp cannot be negative")
+        _validate_non_negative_integer(self.timestamp_ms, "Event timestamp")
 
 
 @dataclass(frozen=True)
@@ -40,12 +48,15 @@ class AxisEvent:
     timestamp_ms: int
 
     def __post_init__(self) -> None:
+        if not isinstance(self.axis_id, str):
+            raise TypeError("Axis ID must be a string")
         if not self.axis_id.strip():
             raise ValueError("Axis ID cannot be empty")
+        if isinstance(self.value, bool) or not isinstance(self.value, (int, float)):
+            raise TypeError("Axis value must be numeric")
         if not math.isfinite(self.value) or not -1.0 <= self.value <= 1.0:
             raise ValueError("Axis value must be finite and between -1.0 and 1.0")
-        if self.timestamp_ms < 0:
-            raise ValueError("Event timestamp cannot be negative")
+        _validate_non_negative_integer(self.timestamp_ms, "Event timestamp")
 
 
 @dataclass(frozen=True)
@@ -55,8 +66,14 @@ class InputDeviceStatus:
     message: str | None = None
 
     def __post_init__(self) -> None:
+        if not isinstance(self.state, InputDeviceState):
+            raise TypeError("Input device state must be an InputDeviceState")
+        if self.error_code is not None and not isinstance(self.error_code, str):
+            raise TypeError("Error code must be a string or None")
+        if self.message is not None and not isinstance(self.message, str):
+            raise TypeError("Status message must be a string or None")
         if self.state is InputDeviceState.ERROR and not (
-            self.error_code and self.error_code.strip()
+            isinstance(self.error_code, str) and self.error_code.strip()
         ):
             raise ValueError("Error state requires an error code")
 
@@ -77,14 +94,23 @@ class InputState:
     _axis_timestamps: dict[str, int] = field(default_factory=dict, repr=False)
 
     def __post_init__(self) -> None:
-        if self.debounce_ms < 0:
-            raise ValueError("Debounce interval cannot be negative")
-        if not math.isfinite(self.deadzone) or not 0.0 <= self.deadzone < 1.0:
+        _validate_non_negative_integer(self.debounce_ms, "Debounce interval")
+        if (
+            isinstance(self.deadzone, bool)
+            or not isinstance(self.deadzone, (int, float))
+            or not math.isfinite(self.deadzone)
+            or not 0.0 <= self.deadzone < 1.0
+        ):
             raise ValueError("Deadzone must be finite and between 0.0 and 1.0")
-        if self.min_axis_interval_ms < 0:
-            raise ValueError("Axis update interval cannot be negative")
+        _validate_non_negative_integer(
+            self.min_axis_interval_ms, "Axis update interval"
+        )
+        if not isinstance(self.status, InputDeviceStatus):
+            raise TypeError("Status must be an InputDeviceStatus")
 
     def set_status(self, status: InputDeviceStatus) -> None:
+        if not isinstance(status, InputDeviceStatus):
+            raise TypeError("Status must be an InputDeviceStatus")
         previous = self.status.state
         self.status = status
         if status.state in (
@@ -102,6 +128,8 @@ class InputState:
 
     def apply_button_event(self, event: ButtonEvent) -> bool:
         """Apply a debounced transition; return False when it is ignored."""
+        if not isinstance(event, ButtonEvent):
+            raise TypeError("Button event must be a ButtonEvent")
         self._require_ready()
         previous_time = self._button_timestamps.get(event.button_id)
         if previous_time is not None and event.timestamp_ms < previous_time:
@@ -122,6 +150,8 @@ class InputState:
 
     def apply_axis_event(self, event: AxisEvent) -> bool:
         """Apply deadzone and optional rate limiting; return whether accepted."""
+        if not isinstance(event, AxisEvent):
+            raise TypeError("Axis event must be an AxisEvent")
         self._require_ready()
         previous_time = self._axis_timestamps.get(event.axis_id)
         if previous_time is not None and event.timestamp_ms < previous_time:
