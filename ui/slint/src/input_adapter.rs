@@ -42,6 +42,8 @@ pub enum AdapterError {
     DeviceAlreadyConnected,
     InvalidInput,
     NonMonotonicTimestamp,
+    BackendUnavailable,
+    BackendAlreadyAvailable,
 }
 
 /// Borrow an adapter input as a normalized event without copying its source identifier.
@@ -68,18 +70,32 @@ pub trait InputAdapter {
 }
 
 /// Deterministic test adapter. It simulates lifecycle and validation without hardware.
-#[derive(Default)]
 pub struct FakeInputAdapter {
     connected: HashSet<DeviceId>,
     active_inputs: HashMap<DeviceId, HashMap<String, InputValue>>,
     last_timestamp: std::collections::HashMap<DeviceId, Duration>,
     events: VecDeque<AdapterEvent>,
     shutdown: bool,
+    backend_available: bool,
+}
+
+impl Default for FakeInputAdapter {
+    fn default() -> Self {
+        Self {
+            connected: HashSet::new(),
+            active_inputs: HashMap::new(),
+            last_timestamp: HashMap::new(),
+            events: VecDeque::new(),
+            shutdown: false,
+            backend_available: true,
+        }
+    }
 }
 
 impl FakeInputAdapter {
     pub fn connect(&mut self, descriptor: DeviceDescriptor) -> Result<(), AdapterError> {
         self.ensure_running()?;
+        self.ensure_backend()?;
         if !self.connected.insert(descriptor.id) {
             return Err(AdapterError::DeviceAlreadyConnected);
         }
@@ -95,6 +111,7 @@ impl FakeInputAdapter {
         value: InputValue,
     ) -> Result<(), AdapterError> {
         self.ensure_running()?;
+        self.ensure_backend()?;
         if !self.connected.contains(&device_id) {
             return Err(AdapterError::DeviceNotConnected);
         }
@@ -161,6 +178,43 @@ impl FakeInputAdapter {
     fn ensure_running(&self) -> Result<(), AdapterError> {
         if self.shutdown { Err(AdapterError::AlreadyShutdown) } else { Ok(()) }
     }
+    /// Simulate a backend-wide failure, resetting every active control before invalidating sessions.
+    pub fn fail_backend(&mut self, message: String) -> Result<(), AdapterError> {
+        self.ensure_running()?;
+        self.ensure_backend()?;
+        let devices: Vec<DeviceId> = self.connected.iter().copied().collect();
+        for device_id in devices {
+            let timestamp = self.last_timestamp.get(&device_id).copied().unwrap_or(Duration::ZERO);
+            if let Some(active) = self.active_inputs.remove(&device_id) {
+                for (_, value) in active {
+                    let released = match value {
+                        InputValue::Button { input_id, .. } => InputValue::Button { input_id, pressed: false },
+                        InputValue::Axis { axis_id, .. } => InputValue::Axis { axis_id, value: 0.0 },
+                        InputValue::Trigger { trigger_id, .. } => InputValue::Trigger { trigger_id, value: 0.0 },
+                    };
+                    self.events.push_back(AdapterEvent::Input { device_id, timestamp, value: released });
+                }
+            }
+        }
+        self.connected.clear();
+        self.backend_available = false;
+        self.events.push_back(AdapterEvent::BackendError { message });
+        Ok(())
+    }
+
+    /// Mark the backend operational again; devices must reconnect as fresh sessions.
+    pub fn recover_backend(&mut self) -> Result<(), AdapterError> {
+        self.ensure_running()?;
+        if self.backend_available { return Err(AdapterError::BackendAlreadyAvailable); }
+        self.backend_available = true;
+        self.events.push_back(AdapterEvent::BackendRecovered);
+        Ok(())
+    }
+
+    fn ensure_backend(&self) -> Result<(), AdapterError> {
+        if self.backend_available { Ok(()) } else { Err(AdapterError::BackendUnavailable) }
+    }
+
 }
 
 impl InputAdapter for FakeInputAdapter {
@@ -351,6 +405,27 @@ mod tests {
         assert_eq!(adapter.poll_event(), Some(AdapterEvent::Input { device_id: DeviceId(7), timestamp: Duration::from_millis(5), value: InputValue::Button { input_id: "BTN_A".into(), pressed: false } }));
         assert_eq!(adapter.poll_event(), Some(AdapterEvent::DeviceError { device_id: DeviceId(7), message: "read failure".into() }));
         assert_eq!(adapter.input(DeviceId(7), Duration::from_millis(6), InputValue::Button { input_id: "BTN_A".into(), pressed: true }), Err(AdapterError::DeviceNotConnected));
+    }
+
+    #[test]
+    fn backend_failure_resets_all_controls_and_requires_recovery() {
+        let mut adapter = FakeInputAdapter::default();
+        adapter.connect(device()).unwrap();
+        adapter.poll_event();
+        adapter.input(DeviceId(7), Duration::from_millis(4), InputValue::Button { input_id: "BTN_A".into(), pressed: true }).unwrap();
+        adapter.poll_event();
+        adapter.fail_backend("backend stopped".into()).unwrap();
+        assert_eq!(adapter.poll_event(), Some(AdapterEvent::Input {
+            device_id: DeviceId(7),
+            timestamp: Duration::from_millis(4),
+            value: InputValue::Button { input_id: "BTN_A".into(), pressed: false },
+        }));
+        assert_eq!(adapter.poll_event(), Some(AdapterEvent::BackendError { message: "backend stopped".into() }));
+        assert_eq!(adapter.connect(device()), Err(AdapterError::BackendUnavailable));
+        adapter.recover_backend().unwrap();
+        assert_eq!(adapter.poll_event(), Some(AdapterEvent::BackendRecovered));
+        adapter.connect(device()).unwrap();
+        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceConnected(_))));
     }
 
     #[test]
