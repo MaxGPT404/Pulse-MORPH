@@ -144,6 +144,7 @@ class MorphBootTests(unittest.TestCase):
             status["hardware_profile"]["profile_version"], "1.0"
         )
         self.assertTrue(status["ready"])
+        self.assertTrue(status["interactive_ready"])
 
     def test_optional_capabilities_can_be_missing(self):
         profile = HardwareProfile(
@@ -156,6 +157,8 @@ class MorphBootTests(unittest.TestCase):
 
         status = morph.diagnostics()
         self.assertTrue(morph.ready)
+        self.assertFalse(morph.interactive_ready)
+        self.assertFalse(status["interactive_ready"])
         self.assertEqual(
             status["missing_optional_capabilities"], ["display", "input"]
         )
@@ -184,7 +187,8 @@ class MorphBootTests(unittest.TestCase):
         self.assertIn("Power: on", report)
         self.assertIn("Profile: morph-software-test", report)
         self.assertIn("Missing optional capabilities: none", report)
-        self.assertIn("Ready: YES", report)
+        self.assertIn("System ready: YES", report)
+        self.assertIn("Interactive ready: YES", report)
 
     def test_status_report_shows_boot_failure(self):
         class BrokenMorph(MorphSystem):
