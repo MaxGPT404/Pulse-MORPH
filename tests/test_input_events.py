@@ -6,6 +6,7 @@ from simulation.input_events import (
     InputDeviceState,
     InputDeviceStatus,
     InputState,
+    TriggerEvent,
 )
 
 
@@ -179,12 +180,58 @@ class InputEventsTests(unittest.TestCase):
         with self.assertRaisesRegex(TypeError, "AxisEvent"):
             self.input.apply_axis_event({"axis": "left_x"})
 
-    def test_disconnect_clears_held_buttons_and_axes(self):
+    def test_trigger_values_are_tracked_in_normalized_range(self):
+        self.assertTrue(self.input.apply_trigger_event(TriggerEvent("left", 0.0, 100)))
+        self.assertTrue(self.input.apply_trigger_event(TriggerEvent("right", 1.0, 110)))
+        self.assertEqual(self.input.triggers, {"left": 0.0, "right": 1.0})
+
+    def test_trigger_rejects_invalid_id_and_values(self):
+        with self.assertRaisesRegex(ValueError, "Trigger ID cannot be empty"):
+            TriggerEvent(" ", 0.5, 0)
+        with self.assertRaisesRegex(TypeError, "Trigger ID must be a string"):
+            TriggerEvent(None, 0.5, 0)
+        with self.assertRaisesRegex(ValueError, "between 0.0 and 1.0"):
+            TriggerEvent("left", 1.1, 0)
+        with self.assertRaisesRegex(TypeError, "must be numeric"):
+            TriggerEvent("left", "0.5", 0)
+
+    def test_trigger_timestamp_and_rate_limit_are_checked(self):
+        input_state = InputState(min_trigger_interval_ms=10)
+        input_state.set_status(InputDeviceStatus(InputDeviceState.READY))
+        self.assertTrue(input_state.apply_trigger_event(TriggerEvent("left", 0.2, 100)))
+        self.assertFalse(input_state.apply_trigger_event(TriggerEvent("left", 0.8, 105)))
+        self.assertEqual(input_state.triggers["left"], 0.2)
+        self.assertTrue(input_state.apply_trigger_event(TriggerEvent("left", 0.8, 110)))
+        with self.assertRaisesRegex(ValueError, "moved backwards"):
+            input_state.apply_trigger_event(TriggerEvent("left", 0.4, 109))
+
+    def test_trigger_events_require_ready_and_correct_type(self):
+        input_state = InputState()
+        with self.assertRaisesRegex(RuntimeError, "not ready"):
+            input_state.apply_trigger_event(TriggerEvent("left", 0.5, 0))
+        with self.assertRaisesRegex(TypeError, "TriggerEvent"):
+            self.input.apply_trigger_event("left")
+
+    def test_trigger_timestamp_must_be_non_negative_integer(self):
+        for timestamp in (-1, 1.5, True):
+            with self.subTest(timestamp=timestamp):
+                with self.assertRaises((TypeError, ValueError)):
+                    TriggerEvent("left", 0.5, timestamp)
+
+    def test_trigger_interval_must_be_non_negative_integer(self):
+        for value in (-1, 1.5, True):
+            with self.subTest(value=value):
+                with self.assertRaises((TypeError, ValueError)):
+                    InputState(min_trigger_interval_ms=value)
+
+    def test_disconnect_clears_held_buttons_axes_and_triggers(self):
         self.input.apply_button_event(ButtonEvent("A", True, 10))
         self.input.apply_axis_event(AxisEvent("left_x", 0.8, 11))
+        self.input.apply_trigger_event(TriggerEvent("left", 0.7, 12))
         self.input.set_status(InputDeviceStatus(InputDeviceState.DISCONNECTED))
         self.assertEqual(self.input.buttons, {})
         self.assertEqual(self.input.axes, {})
+        self.assertEqual(self.input.triggers, {})
 
     def test_error_clears_stale_input_and_preserves_error(self):
         self.input.apply_button_event(ButtonEvent("B", True, 10))
