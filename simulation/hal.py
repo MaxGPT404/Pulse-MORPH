@@ -10,6 +10,8 @@ from typing import Iterable
 
 class Capability(Enum):
     POWER_CONTROL = "power_control"
+    DEVICE_DISCOVERY = "device_discovery"
+    THERMAL_MANAGEMENT = "thermal_management"
     INPUT = "input"
     DISPLAY = "display"
     SYSTEM_INFO = "system_info"
