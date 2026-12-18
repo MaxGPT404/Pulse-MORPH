@@ -42,6 +42,7 @@ def default_test_profile() -> HardwareProfile:
         profile_id="morph-software-test",
         name="MORPH Software Test Profile",
         profile_version="1.0",
+        profile_kind="software_test",
         capabilities=frozenset(Capability),
     )
 
