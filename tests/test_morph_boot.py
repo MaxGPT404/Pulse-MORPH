@@ -145,12 +145,17 @@ class MorphBootTests(unittest.TestCase):
         )
         self.assertTrue(status["ready"])
         self.assertTrue(status["interactive_ready"])
+        self.assertTrue(status["high_performance_ready"])
 
     def test_optional_capabilities_can_be_missing(self):
         profile = HardwareProfile(
             "minimal-test",
             "Minimal Test Profile",
-            frozenset({Capability.POWER_CONTROL, Capability.SYSTEM_INFO}),
+            frozenset({
+                Capability.POWER_CONTROL,
+                Capability.DEVICE_DISCOVERY,
+                Capability.SYSTEM_INFO,
+            }),
         )
         morph = MorphSystem(hal=HardwareAbstractionLayer(profile))
         morph.boot()
@@ -160,7 +165,49 @@ class MorphBootTests(unittest.TestCase):
         self.assertFalse(morph.interactive_ready)
         self.assertFalse(status["interactive_ready"])
         self.assertEqual(
-            status["missing_optional_capabilities"], ["display", "input"]
+            status["missing_optional_capabilities"],
+            ["display", "input", "thermal_management"],
+        )
+
+    def test_missing_device_discovery_blocks_operational_boot(self):
+        profile = HardwareProfile(
+            "no-discovery",
+            "Profile without device discovery",
+            frozenset({
+                Capability.POWER_CONTROL,
+                Capability.INPUT,
+                Capability.DISPLAY,
+                Capability.THERMAL_MANAGEMENT,
+            }),
+        )
+        morph = MorphSystem(hal=HardwareAbstractionLayer(profile))
+        with self.assertRaisesRegex(RuntimeError, "hardware_profile"):
+            morph.boot()
+        self.assertFalse(morph.ready)
+        self.assertEqual(
+            morph.diagnostics()["missing_critical_capabilities"],
+            ["device_discovery"],
+        )
+
+    def test_missing_thermal_management_blocks_high_performance_only(self):
+        profile = HardwareProfile(
+            "no-thermal",
+            "Profile without thermal management",
+            frozenset({
+                Capability.POWER_CONTROL,
+                Capability.DEVICE_DISCOVERY,
+                Capability.INPUT,
+                Capability.DISPLAY,
+            }),
+        )
+        morph = MorphSystem(hal=HardwareAbstractionLayer(profile))
+        morph.boot()
+        self.assertTrue(morph.ready)
+        self.assertTrue(morph.interactive_ready)
+        self.assertFalse(morph.high_performance_ready)
+        self.assertEqual(
+            morph.diagnostics()["missing_performance_capabilities"],
+            ["thermal_management"],
         )
 
     def test_missing_critical_capability_blocks_boot(self):
@@ -189,6 +236,7 @@ class MorphBootTests(unittest.TestCase):
         self.assertIn("Missing optional capabilities: none", report)
         self.assertIn("System ready: YES", report)
         self.assertIn("Interactive ready: YES", report)
+        self.assertIn("High-performance ready: YES", report)
 
     def test_status_report_shows_boot_failure(self):
         class BrokenMorph(MorphSystem):
