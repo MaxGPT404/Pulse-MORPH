@@ -41,6 +41,12 @@ class HardwareProfileSerializationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "schema version"):
             HardwareProfile.from_dict(data)
 
+    def test_non_integer_schema_version_is_rejected(self):
+        data = default_test_profile().to_dict()
+        data["schema_version"] = 1.0
+        with self.assertRaisesRegex(ValueError, "schema version"):
+            HardwareProfile.from_dict(data)
+
     def test_missing_and_unknown_fields_are_rejected(self):
         data = default_test_profile().to_dict()
         del data["profile_id"]
