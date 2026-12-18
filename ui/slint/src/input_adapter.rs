@@ -2,6 +2,7 @@
 
 use std::collections::{HashSet, VecDeque};
 use std::time::Duration;
+use crate::input_mapping::NormalizedInputEvent;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct DeviceId(pub u64);
@@ -39,6 +40,23 @@ pub enum AdapterError {
     DeviceAlreadyConnected,
     InvalidInput,
     NonMonotonicTimestamp,
+}
+
+/// Borrow an adapter input as a normalized event without copying its source identifier.
+impl AdapterEvent {
+    pub fn normalized_input(&self) -> Option<(DeviceId, Duration, NormalizedInputEvent<'_>)> {
+        match self {
+            AdapterEvent::Input { device_id, timestamp, value } => {
+                let normalized = match value {
+                    InputValue::Button { input_id, pressed } => NormalizedInputEvent::Button { input_id, pressed: *pressed },
+                    InputValue::Axis { axis_id, value } => NormalizedInputEvent::Axis { axis_id, value: *value },
+                    InputValue::Trigger { trigger_id, value } => NormalizedInputEvent::Trigger { trigger_id, value: *value },
+                };
+                Some((*device_id, *timestamp, normalized))
+            }
+            _ => None,
+        }
+    }
 }
 
 /// Common lifecycle expected from a concrete OS-specific input backend.
@@ -190,6 +208,19 @@ mod tests {
             DeviceId(7), Duration::from_millis(1),
             InputValue::Button { input_id: "BTN_A".into(), pressed: false },
         ).is_ok());
+    }
+
+    #[test]
+    fn adapter_inputs_convert_to_normalized_events_without_losing_values() {
+        let events = [
+            AdapterEvent::Input { device_id: DeviceId(7), timestamp: Duration::from_millis(12), value: InputValue::Button { input_id: "BTN_A".into(), pressed: true } },
+            AdapterEvent::Input { device_id: DeviceId(7), timestamp: Duration::from_millis(13), value: InputValue::Axis { axis_id: "LX".into(), value: -0.5 } },
+            AdapterEvent::Input { device_id: DeviceId(7), timestamp: Duration::from_millis(14), value: InputValue::Trigger { trigger_id: "LT".into(), value: 0.75 } },
+        ];
+        assert!(matches!(events[0].normalized_input(), Some((DeviceId(7), _, super::NormalizedInputEvent::Button { input_id: "BTN_A", pressed: true }))));
+        assert!(matches!(events[1].normalized_input(), Some((DeviceId(7), _, super::NormalizedInputEvent::Axis { axis_id: "LX", value: -0.5 }))));
+        assert!(matches!(events[2].normalized_input(), Some((DeviceId(7), _, super::NormalizedInputEvent::Trigger { trigger_id: "LT", value: 0.75 }))));
+        assert!(AdapterEvent::DeviceDisconnected { device_id: DeviceId(7) }.normalized_input().is_none());
     }
 
     #[test]
