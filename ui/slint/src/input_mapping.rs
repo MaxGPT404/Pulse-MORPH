@@ -218,7 +218,7 @@ mod tests {
     fn repository_example_profile_loads() {
         let profile = InputMappingProfile::from_json(EXAMPLE).unwrap();
         assert_eq!(profile.profile_id, "morph-generic-example");
-        assert_eq!(profile.button_bindings.len(), 2);
+        assert_eq!(profile.button_bindings.len(), 4);
         assert_eq!(profile.axis_bindings.len(), 2);
     }
 
