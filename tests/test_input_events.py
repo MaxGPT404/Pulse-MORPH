@@ -148,6 +148,26 @@ class InputEventsTests(unittest.TestCase):
         self.input.set_status(InputDeviceStatus(InputDeviceState.READY))
         self.assertTrue(self.input.apply_button_event(ButtonEvent("A", True, 0)))
 
+    def test_transition_from_ready_to_connected_clears_stale_input(self):
+        self.input.apply_button_event(ButtonEvent("A", True, 100))
+        self.input.apply_axis_event(AxisEvent("left_x", 0.7, 101))
+        self.input.apply_trigger_event(TriggerEvent("left", 0.8, 102))
+
+        self.input.set_status(InputDeviceStatus(InputDeviceState.CONNECTED))
+
+        self.assertEqual(self.input.buttons, {})
+        self.assertEqual(self.input.axes, {})
+        self.assertEqual(self.input.triggers, {})
+        self.assertEqual(self.input.diagnostics()["state"], "connected")
+
+    def test_connected_to_ready_starts_with_clean_input_state(self):
+        self.input.apply_button_event(ButtonEvent("A", True, 100))
+        self.input.set_status(InputDeviceStatus(InputDeviceState.CONNECTED))
+        self.input.set_status(InputDeviceStatus(InputDeviceState.READY))
+
+        self.assertEqual(self.input.buttons, {})
+        self.assertTrue(self.input.apply_button_event(ButtonEvent("A", True, 0)))
+
     def test_connected_device_is_not_ready_for_events(self):
         input_state = InputState()
         input_state.set_status(InputDeviceStatus(InputDeviceState.CONNECTED))
