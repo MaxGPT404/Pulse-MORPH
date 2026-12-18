@@ -21,7 +21,7 @@ from simulation.hid_report import (
 
 class HidReportTests(unittest.TestCase):
     def test_logical_input_state_maps_to_hid_report(self):
-        state = InputState()
+        state = InputState(deadzone=0.0)
         state.set_status(InputDeviceStatus(InputDeviceState.READY))
         state.apply_button_event(ButtonEvent("A", True, 100))
         state.apply_button_event(ButtonEvent("B", True, 100))
