@@ -1,6 +1,15 @@
 import unittest
 
+from simulation.input_events import (
+    AxisEvent,
+    ButtonEvent,
+    InputDeviceState,
+    InputDeviceStatus,
+    InputState,
+    TriggerEvent,
+)
 from simulation.hid_report import (
+    build_gamepad_report,
     HID_REPORT_DESCRIPTOR,
     HAT_NEUTRAL,
     REPORT_SIZE_BYTES,
@@ -11,6 +20,76 @@ from simulation.hid_report import (
 
 
 class HidReportTests(unittest.TestCase):
+    def test_logical_input_state_maps_to_hid_report(self):
+        state = InputState()
+        state.set_status(InputDeviceStatus(InputDeviceState.READY))
+        state.apply_button_event(ButtonEvent("A", True, 100))
+        state.apply_button_event(ButtonEvent("B", True, 100))
+        state.apply_axis_event(AxisEvent("lx", -1.0, 100))
+        state.apply_axis_event(AxisEvent("ly", 0.5, 100))
+        state.apply_axis_event(AxisEvent("rx", 0.0, 100))
+        state.apply_axis_event(AxisEvent("ry", 1.0, 100))
+        state.apply_trigger_event(TriggerEvent("lt", 0.25, 100))
+        state.apply_trigger_event(TriggerEvent("rt", 1.0, 100))
+
+        report = build_gamepad_report(
+            state, {"A": 0, "B": 1}, ("lx", "ly", "rx", "ry"), ("lt", "rt")
+        )
+        expected = pack_gamepad_report(
+            0b11, HAT_NEUTRAL,
+            (-32768, 16384, 0, 32767),
+            (64, 255),
+        )
+        self.assertEqual(report, expected)
+
+    def test_logical_input_defaults_missing_axes_and_triggers_to_neutral(self):
+        state = InputState()
+        state.set_status(InputDeviceStatus(InputDeviceState.READY))
+        report = build_gamepad_report(
+            state, {}, ("lx", "ly", "rx", "ry"), ("lt", "rt")
+        )
+        self.assertEqual(
+            report,
+            pack_gamepad_report(0, HAT_NEUTRAL, (0, 0, 0, 0), (0, 0)),
+        )
+
+    def test_logical_input_requires_ready_device(self):
+        with self.assertRaisesRegex(RuntimeError, "must be READY"):
+            build_gamepad_report(
+                InputState(), {}, ("lx", "ly", "rx", "ry"), ("lt", "rt")
+            )
+
+    def test_logical_input_rejects_unmapped_buttons(self):
+        state = InputState()
+        state.set_status(InputDeviceStatus(InputDeviceState.READY))
+        state.apply_button_event(ButtonEvent("UNKNOWN", True, 100))
+        with self.assertRaisesRegex(ValueError, "Unmapped button IDs"):
+            build_gamepad_report(
+                state, {}, ("lx", "ly", "rx", "ry"), ("lt", "rt")
+            )
+
+    def test_logical_input_rejects_duplicate_or_invalid_button_bits(self):
+        state = InputState()
+        state.set_status(InputDeviceStatus(InputDeviceState.READY))
+        for mapping in ({"A": 0, "B": 0}, {"A": 16}, {"A": True}):
+            with self.subTest(mapping=mapping):
+                with self.assertRaises((ValueError, TypeError)):
+                    build_gamepad_report(
+                        state, mapping, ("lx", "ly", "rx", "ry"), ("lt", "rt")
+                    )
+
+    def test_logical_input_rejects_invalid_axis_and_trigger_mappings(self):
+        state = InputState()
+        state.set_status(InputDeviceStatus(InputDeviceState.READY))
+        with self.assertRaisesRegex(ValueError, "four axis IDs"):
+            build_gamepad_report(state, {}, ("lx", "ly"), ("lt", "rt"))
+        with self.assertRaisesRegex(ValueError, "two trigger IDs"):
+            build_gamepad_report(state, {}, ("lx", "ly", "rx", "ry"), ("lt",))
+        with self.assertRaisesRegex(ValueError, "unique"):
+            build_gamepad_report(
+                state, {}, ("lx", "ly", "rx", "lx"), ("lt", "rt")
+            )
+
     def test_descriptor_is_present_and_non_empty(self):
         self.assertIsInstance(HID_REPORT_DESCRIPTOR, bytes)
         self.assertGreater(len(HID_REPORT_DESCRIPTOR), 0)
