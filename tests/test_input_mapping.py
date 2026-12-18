@@ -131,6 +131,65 @@ class InputMappingTests(unittest.TestCase):
                 ),
             )
 
+    def test_profile_serialization_round_trip(self):
+        serialized = self.profile.to_dict()
+        restored = InputMappingProfile.from_dict(serialized)
+        self.assertEqual(restored, self.profile)
+        self.assertEqual(restored.to_dict(), serialized)
+
+    def test_serialization_is_stable_and_sorted(self):
+        serialized = self.profile.to_dict()
+        self.assertEqual(
+            [item["input_id"] for item in serialized["button_bindings"]],
+            ["B", "A", "START", "START"],
+        )
+
+    def test_profile_loader_rejects_invalid_schema_and_fields(self):
+        base = self.profile.to_dict()
+        invalid_version = dict(base, schema_version=True)
+        with self.assertRaisesRegex(ValueError, "schema version"):
+            InputMappingProfile.from_dict(invalid_version)
+
+        unknown_field = dict(base, unexpected=True)
+        with self.assertRaisesRegex(ValueError, "Unknown input mapping profile"):
+            InputMappingProfile.from_dict(unknown_field)
+
+        missing_field = dict(base)
+        del missing_field["name"]
+        with self.assertRaisesRegex(ValueError, "Missing input mapping profile"):
+            InputMappingProfile.from_dict(missing_field)
+
+    def test_profile_loader_rejects_invalid_binding_records(self):
+        base = self.profile.to_dict()
+        bad_mode = dict(base)
+        bad_mode["button_bindings"] = [dict(base["button_bindings"][0], mode="desktop")]
+        with self.assertRaisesRegex(ValueError, "Unknown UI mode"):
+            InputMappingProfile.from_dict(bad_mode)
+
+        bad_fields = dict(base)
+        bad_fields["axis_bindings"] = [
+            dict(base["axis_bindings"][0], extra="not allowed")
+        ]
+        with self.assertRaisesRegex(ValueError, "invalid fields"):
+            InputMappingProfile.from_dict(bad_fields)
+
+        bad_invert = dict(base)
+        bad_invert["axis_bindings"] = [
+            dict(base["axis_bindings"][0], invert="yes")
+        ]
+        with self.assertRaisesRegex(TypeError, "boolean"):
+            InputMappingProfile.from_dict(bad_invert)
+
+    def test_profile_loader_requires_lists_for_bindings(self):
+        base = self.profile.to_dict()
+        base["button_bindings"] = ()
+        with self.assertRaisesRegex(TypeError, "must be a list"):
+            InputMappingProfile.from_dict(base)
+
+    def test_profile_loader_rejects_non_mapping_input(self):
+        with self.assertRaisesRegex(TypeError, "must be a mapping"):
+            InputMappingProfile.from_dict(None)
+
     def test_diagnostics_include_profile_and_mode(self):
         result = self.profile.map_state(UIMode.COMPUTER, self.input)
         self.assertEqual(result["profile_id"], "default-layout")
