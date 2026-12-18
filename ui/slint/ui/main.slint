@@ -1,5 +1,6 @@
 export component MainWindow inherits Window {
     in-out property <string> mode_label: "CONSOLE / GAME";
+    in-out property <string> profile_label: "not loaded";
     callback semantic_action_requested(string action_id);
 
     title: "Pulse MORPH";
@@ -29,6 +30,18 @@ export component MainWindow inherits Window {
             color: #60a5fa;
             font-size: 26px;
             font-weight: 700;
+        }
+
+        Text {
+            text: "INPUT PROFILE";
+            color: #9ca3af;
+            font-size: 12px;
+        }
+
+        Text {
+            text: root.profile_label;
+            color: #e5e7eb;
+            font-size: 14px;
         }
 
         Rectangle {
