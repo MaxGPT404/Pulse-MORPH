@@ -10,8 +10,8 @@ pub enum InputEventProcessorError { DeviceAlreadyConnected, DeviceNotConnected, 
 pub enum ProcessedInputEvent<'a> {
     DeviceConnected { device_id: DeviceId },
     Input { device_id: DeviceId, timestamp: Duration, event: NormalizedInputEvent<'a> },
-    DeviceDisconnected { device_id: DeviceId },
-    BackendReset,
+    DeviceDisconnected { device_id: DeviceId, reason: Option<&'a str> },
+    BackendReset { message: &'a str },
 }
 #[derive(Default)]
 pub struct InputEventProcessor {
@@ -36,15 +36,15 @@ impl InputEventProcessor {
                 if !self.connected.remove(device_id) { return Err(InputEventProcessorError::DeviceNotConnected); }
                 Ok(Some(ProcessedInputEvent::DeviceDisconnected { device_id: *device_id }))
             }
-            AdapterEvent::DeviceError { device_id, .. } => {
+            AdapterEvent::DeviceError { device_id, message } => {
                 if !self.connected.remove(device_id) {
                     return Err(InputEventProcessorError::DeviceNotConnected);
                 }
-                Ok(Some(ProcessedInputEvent::DeviceDisconnected { device_id: *device_id }))
+                Ok(Some(ProcessedInputEvent::DeviceDisconnected { device_id: *device_id, reason: None }))
             }
-            AdapterEvent::BackendError { .. } => {
+            AdapterEvent::BackendError { message } => {
                 self.connected.clear();
-                Ok(Some(ProcessedInputEvent::BackendReset))
+                Ok(Some(ProcessedInputEvent::BackendReset { message }))
             }
         }
     }
@@ -85,7 +85,7 @@ mod tests {
         };
         assert_eq!(
             p.process(&error).unwrap(),
-            Some(ProcessedInputEvent::DeviceDisconnected { device_id: DeviceId(9) })
+            Some(ProcessedInputEvent::DeviceDisconnected { device_id: DeviceId(9), reason: Some("device read failed") })
         );
         assert!(!p.is_connected(DeviceId(9)));
         assert_eq!(p.process(&error), Err(InputEventProcessorError::DeviceNotConnected));
@@ -103,7 +103,7 @@ mod tests {
 
     #[test] fn backend_error_invalidates_all_devices() {
         let mut p=InputEventProcessor::default(); p.process(&connected()).unwrap();
-        assert_eq!(p.process(&AdapterEvent::BackendError{message:"backend stopped".into()}).unwrap(),Some(ProcessedInputEvent::BackendReset));
+        assert_eq!(p.process(&AdapterEvent::BackendError{message:"backend stopped".into()}).unwrap(),Some(ProcessedInputEvent::BackendReset { message: "backend stopped" }));
         assert!(!p.is_connected(DeviceId(9)));
     }
 
