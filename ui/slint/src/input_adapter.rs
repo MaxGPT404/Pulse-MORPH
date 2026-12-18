@@ -135,6 +135,28 @@ impl FakeInputAdapter {
         Ok(())
     }
 
+    /// End a device session after an unrecoverable device-specific error.
+    /// Active controls are reset before the error event, just as on disconnect.
+    pub fn fail_device(&mut self, device_id: DeviceId, message: String) -> Result<(), AdapterError> {
+        self.ensure_running()?;
+        if !self.connected.remove(&device_id) {
+            return Err(AdapterError::DeviceNotConnected);
+        }
+        let timestamp = self.last_timestamp.get(&device_id).copied().unwrap_or(Duration::ZERO);
+        if let Some(active) = self.active_inputs.remove(&device_id) {
+            for (_, value) in active {
+                let released = match value {
+                    InputValue::Button { input_id, .. } => InputValue::Button { input_id, pressed: false },
+                    InputValue::Axis { axis_id, .. } => InputValue::Axis { axis_id, value: 0.0 },
+                    InputValue::Trigger { trigger_id, .. } => InputValue::Trigger { trigger_id, value: 0.0 },
+                };
+                self.events.push_back(AdapterEvent::Input { device_id, timestamp, value: released });
+            }
+        }
+        self.events.push_back(AdapterEvent::DeviceError { device_id, message });
+        Ok(())
+    }
+
     fn ensure_running(&self) -> Result<(), AdapterError> {
         if self.shutdown { Err(AdapterError::AlreadyShutdown) } else { Ok(()) }
     }
@@ -315,6 +337,19 @@ mod tests {
         assert!(matches!(adapter.poll_event(), Some(AdapterEvent::Input { value: InputValue::Button { pressed: true, .. }, .. })));
         assert!(matches!(adapter.poll_event(), Some(AdapterEvent::Input { value: InputValue::Button { pressed: false, .. }, .. })));
         assert_eq!(adapter.poll_event(), Some(AdapterEvent::DeviceDisconnected { device_id: DeviceId(7) }));
+    }
+
+    #[test]
+    fn device_error_resets_active_controls_before_terminating_session() {
+        let mut adapter = FakeInputAdapter::default();
+        adapter.connect(device()).unwrap();
+        adapter.poll_event();
+        adapter.input(DeviceId(7), Duration::from_millis(5), InputValue::Button { input_id: "BTN_A".into(), pressed: true }).unwrap();
+        adapter.poll_event();
+        adapter.fail_device(DeviceId(7), "read failure".into()).unwrap();
+        assert_eq!(adapter.poll_event(), Some(AdapterEvent::Input { device_id: DeviceId(7), timestamp: Duration::from_millis(5), value: InputValue::Button { input_id: "BTN_A".into(), pressed: false } }));
+        assert_eq!(adapter.poll_event(), Some(AdapterEvent::DeviceError { device_id: DeviceId(7), message: "read failure".into() }));
+        assert_eq!(adapter.input(DeviceId(7), Duration::from_millis(6), InputValue::Button { input_id: "BTN_A".into(), pressed: true }), Err(AdapterError::DeviceNotConnected));
     }
 
     #[test]
