@@ -1,0 +1,82 @@
+//! Lifecycle and ordering gate between an input adapter and MORPH mapping.
+use std::collections::{HashMap, HashSet};
+use std::time::Duration;
+use crate::input_adapter::{AdapterEvent, DeviceId};
+use crate::input_mapping::NormalizedInputEvent;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum InputEventProcessorError { DeviceAlreadyConnected, DeviceNotConnected, NonMonotonicTimestamp }
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ProcessedInputEvent<'a> {
+    DeviceConnected { device_id: DeviceId },
+    Input { device_id: DeviceId, timestamp: Duration, event: NormalizedInputEvent<'a> },
+    DeviceDisconnected { device_id: DeviceId },
+    BackendReset,
+}
+#[derive(Default)]
+pub struct InputEventProcessor {
+    connected: HashSet<DeviceId>,
+    last_timestamp: HashMap<DeviceId, Duration>,
+}
+impl InputEventProcessor {
+    pub fn process<'a>(&mut self, event: &'a AdapterEvent) -> Result<Option<ProcessedInputEvent<'a>>, InputEventProcessorError> {
+        match event {
+            AdapterEvent::DeviceConnected(descriptor) => {
+                if !self.connected.insert(descriptor.id) { return Err(InputEventProcessorError::DeviceAlreadyConnected); }
+                Ok(Some(ProcessedInputEvent::DeviceConnected { device_id: descriptor.id }))
+            }
+            AdapterEvent::Input { device_id, timestamp, .. } => {
+                if !self.connected.contains(device_id) { return Err(InputEventProcessorError::DeviceNotConnected); }
+                if self.last_timestamp.get(device_id).is_some_and(|last| timestamp < last) { return Err(InputEventProcessorError::NonMonotonicTimestamp); }
+                self.last_timestamp.insert(*device_id, *timestamp);
+                let (_, _, normalized) = event.normalized_input().expect("Input event must normalize");
+                Ok(Some(ProcessedInputEvent::Input { device_id: *device_id, timestamp: *timestamp, event: normalized }))
+            }
+            AdapterEvent::DeviceDisconnected { device_id } => {
+                if !self.connected.remove(device_id) { return Err(InputEventProcessorError::DeviceNotConnected); }
+                Ok(Some(ProcessedInputEvent::DeviceDisconnected { device_id: *device_id }))
+            }
+            AdapterEvent::DeviceError { device_id, .. } => {
+                self.connected.remove(device_id);
+                Ok(Some(ProcessedInputEvent::DeviceDisconnected { device_id: *device_id }))
+            }
+            AdapterEvent::BackendError { .. } => {
+                self.connected.clear();
+                Ok(Some(ProcessedInputEvent::BackendReset))
+            }
+        }
+    }
+    pub fn is_connected(&self, device_id: DeviceId) -> bool { self.connected.contains(&device_id) }
+}
+#[cfg(test)]
+mod tests {
+    use super::{InputEventProcessor, InputEventProcessorError, ProcessedInputEvent};
+    use crate::input_adapter::{AdapterEvent, DeviceDescriptor, DeviceId, InputValue};
+    use crate::input_mapping::NormalizedInputEvent;
+    use std::time::Duration;
+    fn connected() -> AdapterEvent { AdapterEvent::DeviceConnected(DeviceDescriptor { id: DeviceId(9), name: "test".into() }) }
+    fn input(ms: u64) -> AdapterEvent { AdapterEvent::Input { device_id: DeviceId(9), timestamp: Duration::from_millis(ms), value: InputValue::Button { input_id: "BTN_A".into(), pressed: true } } }
+    #[test] fn only_connected_devices_reach_normalized_input() {
+        let mut p=InputEventProcessor::default(); assert_eq!(p.process(&input(1)),Err(InputEventProcessorError::DeviceNotConnected)); p.process(&connected()).unwrap();
+        assert!(matches!(p.process(&input(1)).unwrap(),Some(ProcessedInputEvent::Input{event:NormalizedInputEvent::Button{input_id:"BTN_A",pressed:true},..})));
+    }
+    #[test] fn disconnect_blocks_late_events() {
+        let mut p=InputEventProcessor::default(); p.process(&connected()).unwrap(); p.process(&input(10)).unwrap();
+        p.process(&AdapterEvent::DeviceDisconnected{device_id:DeviceId(9)}).unwrap(); assert!(!p.is_connected(DeviceId(9)));
+        assert_eq!(p.process(&input(11)),Err(InputEventProcessorError::DeviceNotConnected));
+    }
+    #[test] fn duplicate_connect_and_non_monotonic_events_are_rejected() {
+        let mut p=InputEventProcessor::default(); p.process(&connected()).unwrap(); assert_eq!(p.process(&connected()),Err(InputEventProcessorError::DeviceAlreadyConnected));
+        p.process(&input(10)).unwrap(); assert_eq!(p.process(&input(9)),Err(InputEventProcessorError::NonMonotonicTimestamp));
+    }
+    #[test] fn previous_session_events_remain_stale_after_reconnect() {
+        let mut p=InputEventProcessor::default(); p.process(&connected()).unwrap(); p.process(&input(100)).unwrap();
+        p.process(&AdapterEvent::DeviceDisconnected{device_id:DeviceId(9)}).unwrap(); p.process(&connected()).unwrap();
+        assert_eq!(p.process(&input(99)),Err(InputEventProcessorError::NonMonotonicTimestamp)); assert!(p.process(&input(101)).is_ok());
+    }
+    #[test] fn backend_error_invalidates_all_devices() {
+        let mut p=InputEventProcessor::default(); p.process(&connected()).unwrap();
+        assert_eq!(p.process(&AdapterEvent::BackendError{message:"backend stopped".into()}).unwrap(),Some(ProcessedInputEvent::BackendReset));
+        assert!(!p.is_connected(DeviceId(9)));
+    }
+}

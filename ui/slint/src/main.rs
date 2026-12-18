@@ -10,6 +10,8 @@ mod app_session;
 mod input_mapping;
 #[cfg_attr(not(test), allow(dead_code))]
 mod input_adapter;
+#[cfg_attr(not(test), allow(dead_code))]
+mod input_event_processor;
 mod mode;
 
 use action_router::{route_semantic_event, ActionRoutingContext, ActionTarget};

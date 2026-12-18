@@ -82,7 +82,6 @@ impl FakeInputAdapter {
         if !self.connected.insert(descriptor.id) {
             return Err(AdapterError::DeviceAlreadyConnected);
         }
-        self.last_timestamp.remove(&descriptor.id);
         self.active_inputs.insert(descriptor.id, HashMap::new());
         self.events.push_back(AdapterEvent::DeviceConnected(descriptor));
         Ok(())
@@ -132,7 +131,6 @@ impl FakeInputAdapter {
                 self.events.push_back(AdapterEvent::Input { device_id, timestamp, value: released });
             }
         }
-        self.last_timestamp.remove(&device_id);
         self.events.push_back(AdapterEvent::DeviceDisconnected { device_id });
         Ok(())
     }
