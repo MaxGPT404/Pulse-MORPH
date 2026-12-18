@@ -132,7 +132,7 @@ mod tests {
             Some(ProcessedInputEvent::DeviceDisconnected { device_id: DeviceId(9), reason: Some("device read failed") })
         );
         assert!(!p.is_connected(DeviceId(9)));
-        assert_eq!(p.process(&error), Err(InputEventProcessorError::DeviceIdAlreadyRetired));
+        assert_eq!(p.process(&error), Err(InputEventProcessorError::DeviceNotConnected));
     }
 
     #[test] fn device_error_for_unknown_device_is_rejected() {
@@ -161,7 +161,8 @@ mod tests {
         assert_eq!(p.process(&connected()), Err(InputEventProcessorError::BackendUnavailable));
         assert_eq!(p.process(&input(1)), Err(InputEventProcessorError::BackendUnavailable));
         assert_eq!(p.process(&AdapterEvent::BackendRecovered), Ok(Some(ProcessedInputEvent::BackendRecovered)));
-        assert!(p.process(&connected()).is_ok());
+        let next_session = AdapterEvent::DeviceConnected(DeviceDescriptor { id: DeviceId(10), name: "test".into() });
+        assert!(p.process(&next_session).is_ok());
     }
 
     #[test]
