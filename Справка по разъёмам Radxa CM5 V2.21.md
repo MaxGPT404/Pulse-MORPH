@@ -196,9 +196,9 @@
 | 10 | GPIO4_C4; рядом показана связь через 100 Ом с UART2_RX_M0 | GPIO0_B6 / UART2_RX_M0 |
 | 11 | GPIO4_C2 | GPIO4_A6 |
 | 12 | GPIO4_A3 | GPIO0_C2 |
-| 26 | ADC_IN0 | GPIO3_B7 |
 | 16 | GPIO4_D2 | GPIO1_C4 |
 | 18 | GPIO4_D4 | GPIO1_D5 |
+| 26 | ADC_IN0 | GPIO3_B7 |
 | 37 | GPIO4_D6 | SARADC_VIN4 |
 | 40 | GPIO4_A7 | GPIO0_D3 |
 
