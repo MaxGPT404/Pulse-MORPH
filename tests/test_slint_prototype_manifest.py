@@ -1,0 +1,81 @@
+"""Структурные проверки host-прототипа Slint."""
+
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+PROJECT = ROOT / "ui" / "slint"
+
+
+class SlintPrototypeManifestTests(unittest.TestCase):
+    def test_slint_and_slint_build_versions_are_pinned_together(self):
+        manifest = (PROJECT / "Cargo.toml").read_text(encoding="utf-8")
+        self.assertIn('slint = "=1.19.1"', manifest)
+        self.assertIn('slint-build = "=1.19.1"', manifest)
+
+    def test_build_script_compiles_the_declared_ui_file(self):
+        build_script = (PROJECT / "build.rs").read_text(encoding="utf-8")
+        self.assertIn('slint_build::compile("ui/main.slint")', build_script)
+
+    def test_ui_emits_semantic_action_instead_of_hardcoded_mode_switch(self):
+        ui = (PROJECT / "ui" / "main.slint").read_text(encoding="utf-8")
+        self.assertIn("callback input_source_requested(string)", ui)
+        self.assertIn('root.input_source_requested("BTN_MENU")', ui)
+        self.assertIn('mode_label: "CONSOLE / GAME"', ui)
+        self.assertIn("TouchArea", ui)
+
+    def test_rust_loads_the_shared_json_input_profile(self):
+        manifest = (PROJECT / "Cargo.toml").read_text(encoding="utf-8")
+        source = (PROJECT / "src" / "main.rs").read_text(encoding="utf-8")
+        loader = (PROJECT / "src" / "input_mapping.rs").read_text(encoding="utf-8")
+        self.assertIn('serde_json = "1"', manifest)
+        self.assertIn("InputMappingProfile::from_json", source)
+        self.assertIn("morph-generic-example.json", source + loader)
+        self.assertIn("Unsupported input mapping schema version", loader)
+
+    def test_rust_routes_semantic_action_and_runs_window(self):
+        source = (PROJECT / "src" / "main.rs").read_text(encoding="utf-8")
+        mode = (PROJECT / "src" / "mode.rs").read_text(encoding="utf-8")
+        self.assertIn("on_input_source_requested", source)
+        self.assertIn("NormalizedInputEvent::Button", source)
+        self.assertIn("map_event", source)
+        self.assertIn("dispatch_action", source)
+        self.assertIn("route_semantic_event", source)
+        self.assertIn("ActionRoutingContext", source)
+        self.assertIn('"system.switch_mode"', mode)
+        self.assertIn('"Unknown semantic action"', mode)
+        self.assertIn("window.run()", source)
+        self.assertIn("foreground_application: None", source)
+        self.assertIn("mod app_session;", source)
+
+    def test_rust_action_router_has_mode_and_foreground_gates(self):
+        router = (PROJECT / "src" / "action_router.rs").read_text(encoding="utf-8")
+        self.assertIn("ActionTarget::System", router)
+        self.assertIn("ActionTarget::Shell", router)
+        self.assertIn("ActionTarget::ForegroundApplication", router)
+        self.assertIn("RoutingError::WrongMode", router)
+        self.assertIn("RoutingError::NoForegroundApplication", router)
+        self.assertIn("dispatch_routed_event", router)
+        self.assertIn("ApplicationSession", router)
+        self.assertIn("ApplicationSessionState::Running", router)
+        self.assertIn("is_foreground_running_in", router)
+        self.assertIn("full_input_profile_to_foreground_session_path_is_enforced", router)
+        self.assertIn("computer_pointer_event_requires_running_computer_compatible_session", router)
+
+    def test_rust_application_session_model_exists(self):
+        sessions = (PROJECT / "src" / "app_session.rs").read_text(encoding="utf-8")
+        self.assertIn("ApplicationSessionState", sessions)
+        self.assertIn("pub fn launch", sessions)
+        self.assertIn("pub fn pause", sessions)
+        self.assertIn("pub fn resume", sessions)
+        self.assertIn("pub fn stop", sessions)
+
+    def test_readme_does_not_claim_hardware_validation(self):
+        readme = (PROJECT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("не проверяет", readme)
+        self.assertIn("RK3588S2", readme)
+
+
+if __name__ == "__main__":
+    unittest.main()

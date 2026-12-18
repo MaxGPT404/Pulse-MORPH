@@ -23,8 +23,17 @@ BOOT_ORDER = (
 )
 
 # Only this capability is currently treated as essential for this model.
-CRITICAL_CAPABILITIES = (Capability.POWER_CONTROL,)
-OPTIONAL_CAPABILITIES = (Capability.INPUT, Capability.DISPLAY)
+CRITICAL_CAPABILITIES = (
+    Capability.POWER_CONTROL,
+    Capability.DEVICE_DISCOVERY,
+)
+OPTIONAL_CAPABILITIES = (
+    Capability.INPUT,
+    Capability.DISPLAY,
+    Capability.THERMAL_MANAGEMENT,
+)
+INTERACTIVE_CAPABILITIES = (Capability.INPUT, Capability.DISPLAY)
+HIGH_PERFORMANCE_CAPABILITIES = (Capability.THERMAL_MANAGEMENT,)
 
 
 def default_test_profile() -> HardwareProfile:
@@ -33,6 +42,7 @@ def default_test_profile() -> HardwareProfile:
         profile_id="morph-software-test",
         name="MORPH Software Test Profile",
         profile_version="1.0",
+        profile_kind="software_test",
         capabilities=frozenset(Capability),
     )
 
@@ -77,7 +87,8 @@ class MorphSystem:
 
         self.power.power_on()
         try:
-            self.hal.require(Capability.POWER_CONTROL)
+            for capability in CRITICAL_CAPABILITIES:
+                self.hal.require(capability)
             for component in BOOT_ORDER:
                 self.start(component)
         except Exception as error:
@@ -107,6 +118,9 @@ class MorphSystem:
     def shutdown(self) -> None:
         self.power.shutdown()
         self.power.finish_shutdown()
+        self.started.clear()
+        self.failed_component = None
+        self.boot_error = None
 
     @property
     def ready(self) -> bool:
@@ -115,6 +129,22 @@ class MorphSystem:
             and self.power.state is PowerState.ON
             and self.failed_component is None
             and not self.hal.missing_capabilities(CRITICAL_CAPABILITIES)
+        )
+
+    @property
+    def interactive_ready(self) -> bool:
+        """True only when the system is booted and input/display are available."""
+        return (
+            self.ready
+            and not self.hal.missing_capabilities(INTERACTIVE_CAPABILITIES)
+        )
+
+    @property
+    def high_performance_ready(self) -> bool:
+        """True only when thermal management is declared by the profile."""
+        return (
+            self.ready
+            and not self.hal.missing_capabilities(HIGH_PERFORMANCE_CAPABILITIES)
         )
 
     def diagnostics(self) -> dict:
@@ -128,6 +158,9 @@ class MorphSystem:
         profile = self.hal.describe()
         missing_critical = self.hal.missing_capabilities(CRITICAL_CAPABILITIES)
         missing_optional = self.hal.missing_capabilities(OPTIONAL_CAPABILITIES)
+        missing_performance = self.hal.missing_capabilities(
+            HIGH_PERFORMANCE_CAPABILITIES
+        )
 
         return {
             "power_state": self.power.state.value,
@@ -138,7 +171,10 @@ class MorphSystem:
             "hardware_profile": profile,
             "missing_critical_capabilities": list(missing_critical),
             "missing_optional_capabilities": list(missing_optional),
+            "missing_performance_capabilities": list(missing_performance),
             "ready": self.ready,
+            "interactive_ready": self.interactive_ready,
+            "high_performance_ready": self.high_performance_ready,
         }
 
     def status_report(self) -> str:
@@ -155,7 +191,14 @@ class MorphSystem:
         missing_optional = ", ".join(
             status["missing_optional_capabilities"]
         ) or "none"
+        missing_performance = ", ".join(
+            status["missing_performance_capabilities"]
+        ) or "none"
         ready = "YES" if status["ready"] else "NO"
+        interactive_ready = "YES" if status["interactive_ready"] else "NO"
+        high_performance_ready = (
+            "YES" if status["high_performance_ready"] else "NO"
+        )
 
         return (
             "MORPH STATUS\n"
@@ -169,7 +212,10 @@ class MorphSystem:
             f"Declared capabilities: {', '.join(profile['capabilities']) or 'none'}\n"
             f"Missing critical capabilities: {missing_critical}\n"
             f"Missing optional capabilities: {missing_optional}\n"
-            f"Ready: {ready}"
+            f"Missing performance capabilities: {missing_performance}\n"
+            f"System ready: {ready}\n"
+            f"Interactive ready: {interactive_ready}\n"
+            f"High-performance ready: {high_performance_ready}"
         )
 
 

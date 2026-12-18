@@ -2,9 +2,7 @@
 name: Hello MORPH
 
 on:
-  push:
-    branches:
-      - main
+  
   workflow_dispatch:
 
 jobs:

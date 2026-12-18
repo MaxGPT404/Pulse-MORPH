@@ -6,7 +6,9 @@ physical host.
 """
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+
+from simulation.input_events import InputDeviceState, InputDeviceStatus, InputState
 
 
 # Generic Desktop / Game Pad, 16 buttons, 4-bit hat, 4 signed axes,
@@ -62,6 +64,10 @@ def pack_gamepad_report(
     if not 0 <= hat <= HAT_NEUTRAL:
         raise ValueError("Hat must be between 0 and 8")
 
+    if not isinstance(axes, Sequence) or isinstance(axes, (str, bytes)):
+        raise TypeError("Axes must be a sequence of integers")
+    if not isinstance(triggers, Sequence) or isinstance(triggers, (str, bytes)):
+        raise TypeError("Triggers must be a sequence of integers")
     if len(axes) != 4:
         raise ValueError("Exactly four axes are required")
     if len(triggers) != 2:
@@ -91,3 +97,90 @@ def pack_gamepad_report(
 def _require_integer(name: str, value: int) -> None:
     if isinstance(value, bool) or not isinstance(value, int):
         raise TypeError(f"{name} value must be an integer")
+
+
+
+def build_gamepad_report(
+    input_state: InputState,
+    button_bits: Mapping[str, int],
+    axis_ids: Sequence[str],
+    trigger_ids: Sequence[str],
+    hat_value: int = HAT_NEUTRAL,
+) -> bytes:
+    """Convert a READY logical input state into the draft 13-byte HID report.
+
+    Physical control names and their bit positions are deliberately supplied
+    by the caller; this function does not invent the final MORPH button layout.
+    Missing configured axes/triggers are encoded as neutral (0). Any observed
+    button absent from button_bits is rejected instead of silently discarded.
+    """
+    if not isinstance(input_state, InputState):
+        raise TypeError("Input state must be an InputState")
+    if not isinstance(input_state.status, InputDeviceStatus):
+        raise TypeError("Input state has an invalid device status")
+    if input_state.status.state is not InputDeviceState.READY:
+        raise RuntimeError("Input device must be READY to build a gamepad report")
+    if not isinstance(button_bits, Mapping):
+        raise TypeError("Button mapping must be a mapping")
+    if not isinstance(axis_ids, Sequence) or isinstance(axis_ids, (str, bytes)):
+        raise TypeError("Axis IDs must be a sequence")
+    if not isinstance(trigger_ids, Sequence) or isinstance(trigger_ids, (str, bytes)):
+        raise TypeError("Trigger IDs must be a sequence")
+    if len(axis_ids) != 4:
+        raise ValueError("Exactly four axis IDs are required")
+    if len(trigger_ids) != 2:
+        raise ValueError("Exactly two trigger IDs are required")
+
+    seen_bits = set()
+    for button_id, bit in button_bits.items():
+        if not isinstance(button_id, str) or not button_id.strip():
+            raise ValueError("Button mapping IDs must be non-empty strings")
+        _require_integer("Button bit", bit)
+        if not 0 <= bit < 16:
+            raise ValueError("Button bit positions must be between 0 and 15")
+        if bit in seen_bits:
+            raise ValueError("Button bit positions must be unique")
+        seen_bits.add(bit)
+
+    for button_id, pressed in input_state.buttons.items():
+        if not isinstance(button_id, str) or not button_id.strip():
+            raise ValueError("Input button IDs must be non-empty strings")
+        if not isinstance(pressed, bool):
+            raise TypeError("Input button states must be boolean")
+
+    if set(input_state.buttons) - set(button_bits):
+        missing = sorted(set(input_state.buttons) - set(button_bits))
+        raise ValueError(f"Unmapped button IDs: {', '.join(missing)}")
+
+    for label, identifiers, expected in (
+        ("Axis", axis_ids, 4),
+        ("Trigger", trigger_ids, 2),
+    ):
+        if any(not isinstance(item, str) or not item.strip() for item in identifiers):
+            raise ValueError(f"{label} IDs must be non-empty strings")
+        if len(set(identifiers)) != expected:
+            raise ValueError(f"{label} IDs must be unique")
+
+    unknown_axes = set(input_state.axes) - set(axis_ids)
+    if unknown_axes:
+        raise ValueError(f"Unmapped axis IDs: {', '.join(sorted(unknown_axes))}")
+    unknown_triggers = set(input_state.triggers) - set(trigger_ids)
+    if unknown_triggers:
+        raise ValueError(
+            f"Unmapped trigger IDs: {', '.join(sorted(unknown_triggers))}"
+        )
+
+    buttons = 0
+    for button_id, bit in button_bits.items():
+        if input_state.buttons.get(button_id, False):
+            buttons |= 1 << bit
+
+    axes = tuple(
+        normalized_axis_to_int16(input_state.axes.get(axis_id, 0.0))
+        for axis_id in axis_ids
+    )
+    triggers = tuple(
+        normalized_trigger_to_uint8(input_state.triggers.get(trigger_id, 0.0))
+        for trigger_id in trigger_ids
+    )
+    return pack_gamepad_report(buttons, hat_value, axes, triggers)

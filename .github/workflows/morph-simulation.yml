@@ -6,8 +6,7 @@ name: MORPH Simulation
     paths:
       - "simulation/**"
       - "tests/**"
-      - "*.md"
-      - "**.md"
+      - "wokwi/**"
       - ".github/workflows/morph-simulation.yml"
 
 permissions:
@@ -25,6 +24,13 @@ jobs:
 
       - name: Check Python syntax
         run: python3 -m compileall -q simulation tests
+
+      - name: Validate hardware JSON registries
+        run: |
+          python3 -m json.tool hardware/реестр-интерфейсов.json > /dev/null
+          python3 -m json.tool hardware/энергетический-бюджет.json > /dev/null
+          python3 -m json.tool hardware/profiles/morph-software-test.json > /dev/null
+          python3 -m json.tool hardware/input-mappings/morph-generic-example.json > /dev/null
 
       - name: Run automated tests
         run: python3 -m unittest discover -s tests -v
@@ -47,10 +53,51 @@ jobs:
         run: |
           grep -Fq 'Usage (Game Pad)' /tmp/morph-hid-decode.txt
           grep -Fq 'Usage Maximum (16)' /tmp/morph-hid-decode.txt
+          grep -Fq 'Report Count (16)' /tmp/morph-hid-decode.txt
+          grep -Fq 'Report Size (1)' /tmp/morph-hid-decode.txt
           grep -Fq 'Usage (Hat switch)' /tmp/morph-hid-decode.txt
+          grep -Fq 'Logical Maximum (7)' /tmp/morph-hid-decode.txt
+          grep -Fq 'Report Size (4)' /tmp/morph-hid-decode.txt
           grep -Fq 'Input (Data,Var,Abs,Null)' /tmp/morph-hid-decode.txt
           grep -Fq 'Logical Minimum (-32768)' /tmp/morph-hid-decode.txt
           grep -Fq 'Logical Maximum (32767)' /tmp/morph-hid-decode.txt
+          grep -Fq 'Report Size (16)' /tmp/morph-hid-decode.txt
+          grep -Fq 'Report Count (4)' /tmp/morph-hid-decode.txt
           grep -Fq 'Usage (Z)' /tmp/morph-hid-decode.txt
           grep -Fq 'Usage (Rz)' /tmp/morph-hid-decode.txt
+          grep -Fq 'Logical Minimum (0)' /tmp/morph-hid-decode.txt
           grep -Fq 'Logical Maximum (255)' /tmp/morph-hid-decode.txt
+          grep -Fq 'Report Size (8)' /tmp/morph-hid-decode.txt
+          grep -Fq 'Report Count (2)' /tmp/morph-hid-decode.txt
+
+  test-ui-board-matrix-logic:
+    name: Test shared UI Board matrix debounce logic
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Get source code
+        uses: actions/checkout@v4
+
+      - name: Compile host-side matrix tests
+        run: g++ -std=c++17 -Wall -Wextra -Werror -pedantic wokwi/ui_board_matrix/test/test_matrix_debouncer.cpp -o /tmp/test-matrix-debouncer
+
+      - name: Run host-side matrix tests
+        run: /tmp/test-matrix-debouncer
+
+  build-ui-board-firmware:
+    name: Compile ESP32-S3 UI Board matrix prototype
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Get source code
+        uses: actions/checkout@v4
+
+      - name: Install PlatformIO
+        run: python3 -m pip install --disable-pip-version-check platformio
+
+      - name: Compile candidate ESP32-S3 firmware
+        run: pio run --project-dir wokwi/ui_board_matrix
+
+

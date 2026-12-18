@@ -1,0 +1,74 @@
+export component MainWindow inherits Window {
+    in-out property <string> mode_label: "CONSOLE / GAME";
+    in-out property <string> profile_label: "not loaded";
+    callback input_source_requested(string);
+
+    title: "Pulse MORPH";
+    width: 720px;
+    height: 420px;
+    background: #111827;
+
+    VerticalLayout {
+        padding: 28px;
+        spacing: 18px;
+
+        Text {
+            text: "PULSE MORPH";
+            color: #e5e7eb;
+            font-size: 30px;
+            font-weight: 700;
+        }
+
+        Text {
+            text: "CURRENT MODE";
+            color: #9ca3af;
+            font-size: 14px;
+        }
+
+        Text {
+            text: root.mode_label;
+            color: #60a5fa;
+            font-size: 26px;
+            font-weight: 700;
+        }
+
+        Text {
+            text: "INPUT PROFILE";
+            color: #9ca3af;
+            font-size: 12px;
+        }
+
+        Text {
+            text: root.profile_label;
+            color: #e5e7eb;
+            font-size: 14px;
+        }
+
+        Rectangle {
+            width: 260px;
+            height: 64px;
+            background: #2563eb;
+            border-radius: 12px;
+
+            Text {
+                text: "SWITCH MODE";
+                color: white;
+                font-size: 16px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            TouchArea {
+                clicked => {
+                    root.input_source_requested("BTN_MENU");
+                }
+            }
+        }
+
+        Text {
+            text: "Test input BTN_MENU • mapped through profile";
+            color: #9ca3af;
+            font-size: 12px;
+        }
+    }
+}

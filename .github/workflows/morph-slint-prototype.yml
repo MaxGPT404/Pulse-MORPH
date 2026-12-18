@@ -1,0 +1,41 @@
+name: MORPH Slint Host Prototype
+
+'on':
+  push:
+    paths:
+      - "ui/slint/**"
+      - ".github/workflows/morph-slint-prototype.yml"
+  pull_request:
+    paths:
+      - "ui/slint/**"
+      - ".github/workflows/morph-slint-prototype.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Slint Rust host prototype
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Get source code
+        uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwayland-dev libxkbcommon-dev libfontconfig1-dev libfreetype-dev
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Check Slint prototype
+        run: cargo check --manifest-path ui/slint/Cargo.toml
+
+      - name: Test UI mode state machine
+        run: cargo test --manifest-path ui/slint/Cargo.toml
+
+      - name: Build Slint prototype
+        run: cargo build --release --manifest-path ui/slint/Cargo.toml
