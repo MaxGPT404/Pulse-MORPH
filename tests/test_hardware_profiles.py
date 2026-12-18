@@ -78,6 +78,12 @@ class HardwareProfileSerializationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "profile kind"):
             HardwareProfile.from_dict(data)
 
+    def test_non_string_field_names_are_rejected(self):
+        data = default_test_profile().to_dict()
+        data[1] = "invalid"
+        with self.assertRaisesRegex(TypeError, "field names must be strings"):
+            HardwareProfile.from_dict(data)
+
     def test_non_mapping_data_is_rejected(self):
         with self.assertRaisesRegex(TypeError, "must be a mapping"):
             HardwareProfile.from_dict([])
