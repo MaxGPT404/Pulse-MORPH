@@ -46,6 +46,8 @@ class SlintPrototypeManifestTests(unittest.TestCase):
         self.assertIn('"system.switch_mode"', mode)
         self.assertIn('"Unknown semantic action"', mode)
         self.assertIn("window.run()", source)
+        self.assertIn("foreground_application: None", source)
+        self.assertIn("mod app_session;", source)
 
     def test_rust_action_router_has_mode_and_foreground_gates(self):
         router = (PROJECT / "src" / "action_router.rs").read_text(encoding="utf-8")
@@ -55,6 +57,17 @@ class SlintPrototypeManifestTests(unittest.TestCase):
         self.assertIn("RoutingError::WrongMode", router)
         self.assertIn("RoutingError::NoForegroundApplication", router)
         self.assertIn("dispatch_routed_event", router)
+        self.assertIn("ApplicationSession", router)
+        self.assertIn("ApplicationSessionState::Running", router)
+        self.assertIn("is_foreground_running_in", router)
+
+    def test_rust_application_session_model_exists(self):
+        sessions = (PROJECT / "src" / "app_session.rs").read_text(encoding="utf-8")
+        self.assertIn("ApplicationSessionState", sessions)
+        self.assertIn("pub fn launch", sessions)
+        self.assertIn("pub fn pause", sessions)
+        self.assertIn("pub fn resume", sessions)
+        self.assertIn("pub fn stop", sessions)
 
     def test_readme_does_not_claim_hardware_validation(self):
         readme = (PROJECT / "README.md").read_text(encoding="utf-8")
