@@ -48,3 +48,4 @@ A modular, repairable Linux-based handheld computer and gaming platform.
 - [Тестовый профиль оборудования MORPH](hardware/profiles/morph-software-test.json) — виртуальный профиль для автоматических тестов, не описание физической платы.
 - [Модель режимов Pulse MORPH UI](simulation/ui_modes.py) — логическое переключение Console/Game и Computer без перезапуска системы.
 - [Модель жизненного цикла приложений](simulation/app_sessions.py) — состояния foreground-сессии и правила совместимости режимов.
+- [Общая диагностика MORPH](simulation/morph_diagnostics.py) — объединённый снимок состояния системы, UI, приложения и ввода.
