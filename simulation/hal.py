@@ -72,7 +72,11 @@ class HardwareProfile:
             raise ValueError(f"Unknown hardware profile fields: {', '.join(sorted(extra))}")
 
         schema_version = data["schema_version"]
-        if isinstance(schema_version, bool) or schema_version != 1:
+        if (
+            isinstance(schema_version, bool)
+            or not isinstance(schema_version, int)
+            or schema_version != 1
+        ):
             raise ValueError("Unsupported hardware profile schema version")
 
         raw_capabilities = data["capabilities"]
