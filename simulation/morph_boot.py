@@ -118,6 +118,9 @@ class MorphSystem:
     def shutdown(self) -> None:
         self.power.shutdown()
         self.power.finish_shutdown()
+        self.started.clear()
+        self.failed_component = None
+        self.boot_error = None
 
     @property
     def ready(self) -> bool:
