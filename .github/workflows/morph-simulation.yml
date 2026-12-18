@@ -30,6 +30,7 @@ jobs:
           python3 -m json.tool hardware/реестр-интерфейсов.json > /dev/null
           python3 -m json.tool hardware/энергетический-бюджет.json > /dev/null
           python3 -m json.tool hardware/profiles/morph-software-test.json > /dev/null
+          python3 -m json.tool hardware/input-mappings/morph-generic-example.json > /dev/null
 
       - name: Run automated tests
         run: python3 -m unittest discover -s tests -v
