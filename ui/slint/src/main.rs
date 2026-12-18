@@ -2,6 +2,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 mod action_router;
+mod app_session;
 mod input_mapping;
 mod mode;
 
@@ -34,7 +35,7 @@ fn main() -> Result<(), slint::PlatformError> {
         if let Ok(Some(semantic_event)) = profile_state.map_event(active_mode, event) {
             let context = ActionRoutingContext {
                 mode: active_mode,
-                foreground_application_active: false,
+                foreground_application: None,
             };
             if let Ok(routed) = route_semantic_event(context, semantic_event) {
                 if routed.target == ActionTarget::System {
