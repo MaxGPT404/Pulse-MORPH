@@ -22,8 +22,9 @@ class SlintPrototypeManifestTests(unittest.TestCase):
         ui = (PROJECT / "ui" / "main.slint").read_text(encoding="utf-8")
         self.assertIn('callback switch_mode_requested()', ui)
         self.assertIn('"CONSOLE / GAME"', ui)
-        self.assertIn('"COMPUTER"', ui)
         self.assertIn("TouchArea", ui)
+        mode = (PROJECT / "src" / "mode.rs").read_text(encoding="utf-8")
+        self.assertIn('"COMPUTER"', mode)
 
     def test_rust_application_connects_callback_and_runs_window(self):
         source = (PROJECT / "src" / "main.rs").read_text(encoding="utf-8")
