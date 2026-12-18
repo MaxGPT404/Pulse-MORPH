@@ -174,8 +174,20 @@ mod tests {
             Some(("game.move_x", false))
         );
         assert_eq!(
-            profile.trigger_action(crate::mode::UiMode::ConsoleGame, "left"),
-            None
+            profile.axis_action(crate::mode::UiMode::Computer, "STICK_LEFT_X"),
+            Some(("pointer.move_x", false))
+        );
+        assert_eq!(
+            profile.trigger_action(
+                crate::mode::UiMode::ConsoleGame, "TRIGGER_LEFT"
+            ),
+            Some("game.aim")
+        );
+        assert_eq!(
+            profile.trigger_action(
+                crate::mode::UiMode::Computer, "TRIGGER_LEFT"
+            ),
+            Some("pointer.pressure")
         );
     }
 
