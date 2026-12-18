@@ -129,6 +129,22 @@ class ApplicationSessionTests(unittest.TestCase):
         with self.assertRaisesRegex(TypeError, "ApplicationDescriptor"):
             self.manager.launch("game")
 
+    def test_manager_rejects_inconsistent_initial_session_states(self):
+        for state in (ApplicationState.RUNNING, ApplicationState.PAUSED):
+            with self.subTest(state=state):
+                with self.assertRaisesRegex(ValueError, "requires a current app"):
+                    ApplicationSessionManager(self.ui, state=state)
+        with self.assertRaisesRegex(ValueError, "requires a current app"):
+            ApplicationSessionManager(self.ui, state=ApplicationState.FAILED)
+        with self.assertRaisesRegex(ValueError, "requires an error"):
+            ApplicationSessionManager(
+                self.ui, current_app=self.game, state=ApplicationState.FAILED
+            )
+        with self.assertRaisesRegex(ValueError, "Only a failed"):
+            ApplicationSessionManager(
+                self.ui, current_app=self.game, last_error="stale"
+            )
+
     def test_failure_requires_an_active_session(self):
         with self.assertRaisesRegex(RuntimeError, "No active application"):
             self.manager.mark_failed("failure")
