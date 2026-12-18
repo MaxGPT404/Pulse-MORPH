@@ -32,6 +32,7 @@ pub enum AdapterEvent {
     DeviceDisconnected { device_id: DeviceId },
     DeviceError { device_id: DeviceId, message: String },
     BackendError { message: String },
+    BackendRecovered,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
