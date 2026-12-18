@@ -79,4 +79,28 @@ mod tests {
         assert_eq!(p.process(&AdapterEvent::BackendError{message:"backend stopped".into()}).unwrap(),Some(ProcessedInputEvent::BackendReset));
         assert!(!p.is_connected(DeviceId(9)));
     }
+
+    #[test]
+    fn processor_mapping_and_router_reject_events_after_disconnect_and_reconnect() {
+        use crate::action_router::{route_semantic_event, ActionRoutingContext, ActionTarget};
+        use crate::input_mapping::InputMappingProfile;
+        use crate::mode::UiMode;
+        const PROFILE: &str = include_str!("../../../hardware/input-mappings/morph-generic-example.json");
+        let profile = InputMappingProfile::from_json(PROFILE).unwrap();
+        let mut processor = InputEventProcessor::default();
+        let connected = AdapterEvent::DeviceConnected(DeviceDescriptor { id: DeviceId(9), name: "test".into() });
+        processor.process(&connected).unwrap();
+        let menu = AdapterEvent::Input { device_id: DeviceId(9), timestamp: Duration::from_millis(100), value: InputValue::Button { input_id: "BTN_MENU".into(), pressed: true } };
+        let processed = processor.process(&menu).unwrap().unwrap();
+        let ProcessedInputEvent::Input { event, .. } = processed else { panic!("Expected input"); };
+        let semantic = profile.map_event(UiMode::ConsoleGame, event).unwrap().unwrap();
+        let routed = route_semantic_event(ActionRoutingContext { mode: UiMode::ConsoleGame, foreground_application: None }, semantic).unwrap();
+        assert_eq!(routed.target, ActionTarget::System);
+        processor.process(&AdapterEvent::DeviceDisconnected { device_id: DeviceId(9) }).unwrap();
+        assert_eq!(processor.process(&menu), Err(InputEventProcessorError::DeviceNotConnected));
+        processor.process(&connected).unwrap();
+        let stale = AdapterEvent::Input { device_id: DeviceId(9), timestamp: Duration::from_millis(99), value: InputValue::Button { input_id: "BTN_MENU".into(), pressed: true } };
+        assert_eq!(processor.process(&stale), Err(InputEventProcessorError::NonMonotonicTimestamp));
+    }
+
 }
