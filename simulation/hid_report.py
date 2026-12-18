@@ -8,7 +8,7 @@ physical host.
 import math
 from collections.abc import Mapping, Sequence
 
-from simulation.input_events import InputDeviceState, InputState
+from simulation.input_events import InputDeviceState, InputDeviceStatus, InputState
 
 
 # Generic Desktop / Game Pad, 16 buttons, 4-bit hat, 4 signed axes,
@@ -116,7 +116,7 @@ def build_gamepad_report(
     """
     if not isinstance(input_state, InputState):
         raise TypeError("Input state must be an InputState")
-    if not hasattr(input_state, "status") or not hasattr(input_state.status, "state"):
+    if not isinstance(input_state.status, InputDeviceStatus):
         raise TypeError("Input state has an invalid device status")
     if input_state.status.state is not InputDeviceState.READY:
         raise RuntimeError("Input device must be READY to build a gamepad report")
