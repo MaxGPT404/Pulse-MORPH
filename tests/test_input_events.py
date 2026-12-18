@@ -233,7 +233,7 @@ class InputEventsTests(unittest.TestCase):
 
         self.assertEqual(report["state"], "ready")
         self.assertEqual(report["active_buttons"], ["A"])
-        self.assertEqual(report["buttons"], {"A": True, "B": False})
+        self.assertEqual(report["buttons"], {"A": True})
         self.assertAlmostEqual(report["axes"]["left_x"], 0.782608695652174)
         self.assertEqual(report["triggers"], {"left": 0.6})
         self.assertEqual(report["filters"]["debounce_ms"], 20)
