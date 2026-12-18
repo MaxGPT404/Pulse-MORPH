@@ -70,6 +70,14 @@ class EnergyBudgetTests(unittest.TestCase):
         self.assertEqual(result["average_power_w"], 0.5)
         self.assertEqual(result["conservative_peak_upper_bound_w"], 2)
 
+    def test_zero_duty_state_does_not_inflate_peak_bound(self):
+        result = aggregate_load_profile([{"id": "display", "states": [
+            {"power_w": 0, "duty_fraction": 1.0},
+            {"power_w": 9, "duty_fraction": 0.0},
+        ]}])
+        self.assertEqual(result["average_power_w"], 0)
+        self.assertEqual(result["conservative_peak_upper_bound_w"], 0)
+
     def test_aggregate_profile_rejects_duty_over_one(self):
         with self.assertRaises(ValueError):
             aggregate_load_profile([{"id": "x", "states": [
