@@ -47,7 +47,6 @@ class ApplicationSessionTests(unittest.TestCase):
             self.manager.launch(self.game)
 
     def test_high_performance_app_requires_thermal_readiness(self):
-        profile_system = MorphSystem()
         from simulation.hal import (
             Capability, HardwareAbstractionLayer, HardwareProfile
         )
