@@ -434,12 +434,13 @@ mod tests {
         assert_eq!(adapter.connect(device()), Err(AdapterError::BackendUnavailable));
         adapter.recover_backend().unwrap();
         assert_eq!(adapter.poll_event(), Some(AdapterEvent::BackendRecovered));
+        assert_eq!(adapter.connect(device()), Err(AdapterError::DeviceIdAlreadyUsed));
         adapter.connect(DeviceDescriptor { id: DeviceId(8), name: "test-controller".into() }).unwrap();
         assert_eq!(adapter.poll_event(), Some(AdapterEvent::DeviceConnected(DeviceDescriptor { id: DeviceId(8), name: "test-controller".into() })));
     }
 
     #[test]
-    fn shutdown_discards_pending_events_and_rejects_new_work()) {
+    fn shutdown_discards_pending_events_and_rejects_new_work() {
         let mut adapter = FakeInputAdapter::default();
         adapter.connect(device()).unwrap();
         adapter.shutdown();
