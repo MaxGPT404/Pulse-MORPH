@@ -1,9 +1,11 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+mod action_router;
 mod input_mapping;
 mod mode;
 
+use action_router::{route_semantic_event, ActionRoutingContext, ActionTarget};
 use input_mapping::{InputMappingProfile, NormalizedInputEvent, SemanticInputEvent};
 use mode::{dispatch_action, UiMode};
 
@@ -29,16 +31,26 @@ fn main() -> Result<(), slint::PlatformError> {
             input_id: input_id.as_str(),
             pressed: true,
         };
-        if let Ok(Some(SemanticInputEvent::Button {
-            action_id,
-            pressed: true,
-        })) = profile_state.map_event(active_mode, event)
-        {
-            if let Ok(next_mode) = dispatch_action(active_mode, action_id) {
-                mode_state.set(next_mode);
+        if let Ok(Some(semantic_event)) = profile_state.map_event(active_mode, event) {
+            let context = ActionRoutingContext {
+                mode: active_mode,
+                foreground_application_active: false,
+            };
+            if let Ok(routed) = route_semantic_event(context, semantic_event) {
+                if routed.target == ActionTarget::System {
+                    if let SemanticInputEvent::Button {
+                        action_id,
+                        pressed: true,
+                    } = routed.event
+                    {
+                        if let Ok(next_mode) = dispatch_action(active_mode, action_id) {
+                            mode_state.set(next_mode);
 
-                if let Some(window) = weak_window.upgrade() {
-                    window.set_mode_label(next_mode.label().into());
+                            if let Some(window) = weak_window.upgrade() {
+                                window.set_mode_label(next_mode.label().into());
+                            }
+                        }
+                    }
                 }
             }
         }
