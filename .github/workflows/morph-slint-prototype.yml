@@ -34,5 +34,8 @@ jobs:
       - name: Check Slint prototype
         run: cargo check --manifest-path ui/slint/Cargo.toml
 
+      - name: Test UI mode state machine
+        run: cargo test --manifest-path ui/slint/Cargo.toml
+
       - name: Build Slint prototype
         run: cargo build --release --manifest-path ui/slint/Cargo.toml
