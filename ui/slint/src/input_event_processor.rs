@@ -88,10 +88,32 @@ mod tests {
         let mut p=InputEventProcessor::default(); p.process(&connected()).unwrap(); assert_eq!(p.process(&connected()),Err(InputEventProcessorError::DeviceAlreadyConnected));
         p.process(&input(10)).unwrap(); assert_eq!(p.process(&input(9)),Err(InputEventProcessorError::NonMonotonicTimestamp));
     }
-    #[test] fn previous_session_events_remain_stale_after_reconnect() {
-        let mut p=InputEventProcessor::default(); p.process(&connected()).unwrap(); p.process(&input(100)).unwrap();
-        p.process(&AdapterEvent::DeviceDisconnected{device_id:DeviceId(9)}).unwrap(); p.process(&connected()).unwrap();
-        assert_eq!(p.process(&input(99)),Err(InputEventProcessorError::NonMonotonicTimestamp)); assert!(p.process(&input(101)).is_ok());
+    #[test]
+    fn previous_session_events_are_rejected_after_reconnect_with_new_device_id() {
+        let mut p = InputEventProcessor::default();
+        p.process(&connected()).unwrap();
+        p.process(&input(100)).unwrap();
+        p.process(&AdapterEvent::DeviceDisconnected { device_id: DeviceId(9) }).unwrap();
+
+        let next_session = AdapterEvent::DeviceConnected(DeviceDescriptor {
+            id: DeviceId(10),
+            name: "test".into(),
+        });
+        p.process(&next_session).unwrap();
+
+        let stale = AdapterEvent::Input {
+            device_id: DeviceId(9),
+            timestamp: Duration::from_millis(101),
+            value: InputValue::Button { input_id: "BTN_A".into(), pressed: true },
+        };
+        assert_eq!(p.process(&stale), Err(InputEventProcessorError::DeviceNotConnected));
+
+        let fresh = AdapterEvent::Input {
+            device_id: DeviceId(10),
+            timestamp: Duration::from_millis(1),
+            value: InputValue::Button { input_id: "BTN_A".into(), pressed: true },
+        };
+        assert!(p.process(&fresh).is_ok());
     }
     #[test] fn device_error_invalidates_only_a_connected_device() {
         let mut p = InputEventProcessor::default();
@@ -191,9 +213,12 @@ mod tests {
         assert_eq!(routed.target, ActionTarget::System);
         processor.process(&AdapterEvent::DeviceDisconnected { device_id: DeviceId(9) }).unwrap();
         assert_eq!(processor.process(&menu), Err(InputEventProcessorError::DeviceNotConnected));
-        processor.process(&connected).unwrap();
-        let stale = AdapterEvent::Input { device_id: DeviceId(9), timestamp: Duration::from_millis(99), value: InputValue::Button { input_id: "BTN_MENU".into(), pressed: true } };
-        assert_eq!(processor.process(&stale), Err(InputEventProcessorError::NonMonotonicTimestamp));
+        let next_session = AdapterEvent::DeviceConnected(DeviceDescriptor { id: DeviceId(10), name: "test".into() });
+        processor.process(&next_session).unwrap();
+        let stale = AdapterEvent::Input { device_id: DeviceId(9), timestamp: Duration::from_millis(101), value: InputValue::Button { input_id: "BTN_MENU".into(), pressed: true } };
+        assert_eq!(processor.process(&stale), Err(InputEventProcessorError::DeviceNotConnected));
+        let fresh = AdapterEvent::Input { device_id: DeviceId(10), timestamp: Duration::from_millis(1), value: InputValue::Button { input_id: "BTN_MENU".into(), pressed: true } };
+        assert!(processor.process(&fresh).is_ok());
     }
 
 }

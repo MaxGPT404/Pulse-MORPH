@@ -76,6 +76,9 @@ class SlintPrototypeManifestTests(unittest.TestCase):
         adapter = (PROJECT / "src" / "input_adapter.rs").read_text(encoding="utf-8")
         self.assertIn("active_inputs", adapter)
         self.assertIn("disconnect_synthesizes_release_and_zero_events_before_device_removal", adapter)
+        self.assertIn("issued_device_ids", adapter)
+        self.assertIn("DeviceIdAlreadyUsed", adapter)
+        self.assertIn("reconnect_requires_a_new_device_id_for_the_new_session", adapter)
         self.assertIn("InputValue::Button { input_id, pressed: false }", adapter)
         self.assertIn("InputValue::Axis { axis_id, value: 0.0 }", adapter)
         self.assertIn("InputValue::Trigger { trigger_id, value: 0.0 }", adapter)
@@ -91,6 +94,7 @@ class SlintPrototypeManifestTests(unittest.TestCase):
         processor = (PROJECT / "src" / "input_event_processor.rs").read_text(encoding="utf-8")
         self.assertIn("if !self.backend_available { return Err(InputEventProcessorError::BackendUnavailable); }", processor)
         self.assertIn("backend_failure_is_terminal_until_recovery_and_rejects_late_lifecycle_events", processor)
+        self.assertIn("previous_session_events_are_rejected_after_reconnect_with_new_device_id", processor)
 
     def test_input_event_dispatcher_connects_adapter_processor_mapping_and_router(self):
         dispatcher = (PROJECT / "src" / "input_event_dispatcher.rs").read_text(encoding="utf-8")

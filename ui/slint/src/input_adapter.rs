@@ -40,6 +40,7 @@ pub enum AdapterError {
     AlreadyShutdown,
     DeviceNotConnected,
     DeviceAlreadyConnected,
+    DeviceIdAlreadyUsed,
     InvalidInput,
     NonMonotonicTimestamp,
     BackendUnavailable,
@@ -72,6 +73,7 @@ pub trait InputAdapter {
 /// Deterministic test adapter. It simulates lifecycle and validation without hardware.
 pub struct FakeInputAdapter {
     connected: HashSet<DeviceId>,
+    issued_device_ids: HashSet<DeviceId>,
     active_inputs: HashMap<DeviceId, HashMap<String, InputValue>>,
     last_timestamp: std::collections::HashMap<DeviceId, Duration>,
     events: VecDeque<AdapterEvent>,
@@ -83,6 +85,7 @@ impl Default for FakeInputAdapter {
     fn default() -> Self {
         Self {
             connected: HashSet::new(),
+            issued_device_ids: HashSet::new(),
             active_inputs: HashMap::new(),
             last_timestamp: HashMap::new(),
             events: VecDeque::new(),
@@ -96,9 +99,13 @@ impl FakeInputAdapter {
     pub fn connect(&mut self, descriptor: DeviceDescriptor) -> Result<(), AdapterError> {
         self.ensure_running()?;
         self.ensure_backend()?;
-        if !self.connected.insert(descriptor.id) {
+        if self.connected.contains(&descriptor.id) {
             return Err(AdapterError::DeviceAlreadyConnected);
         }
+        if !self.issued_device_ids.insert(descriptor.id) {
+            return Err(AdapterError::DeviceIdAlreadyUsed);
+        }
+        self.connected.insert(descriptor.id);
         self.active_inputs.insert(descriptor.id, HashMap::new());
         self.events.push_back(AdapterEvent::DeviceConnected(descriptor));
         Ok(())
@@ -301,7 +308,7 @@ mod tests {
     }
 
     #[test]
-    fn reconnect_preserves_monotonic_timestamp_sequence() {
+    fn reconnect_requires_a_new_device_id_for_the_new_session() {
         let mut adapter = FakeInputAdapter::default();
         adapter.connect(device()).unwrap();
         adapter.input(
@@ -309,9 +316,12 @@ mod tests {
             InputValue::Button { input_id: "BTN_A".into(), pressed: true },
         ).unwrap();
         adapter.disconnect(DeviceId(7)).unwrap();
-        adapter.connect(device()).unwrap();
+        assert_eq!(adapter.connect(device()), Err(AdapterError::DeviceIdAlreadyUsed));
+
+        let next_session = DeviceDescriptor { id: DeviceId(8), name: "test-controller".into() };
+        adapter.connect(next_session).unwrap();
         assert!(adapter.input(
-            DeviceId(7), Duration::from_secs(5) + Duration::from_millis(1),
+            DeviceId(8), Duration::from_millis(1),
             InputValue::Button { input_id: "BTN_A".into(), pressed: false },
         ).is_ok());
     }
@@ -424,12 +434,12 @@ mod tests {
         assert_eq!(adapter.connect(device()), Err(AdapterError::BackendUnavailable));
         adapter.recover_backend().unwrap();
         assert_eq!(adapter.poll_event(), Some(AdapterEvent::BackendRecovered));
-        adapter.connect(device()).unwrap();
-        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceConnected(_))));
+        adapter.connect(DeviceDescriptor { id: DeviceId(8), name: "test-controller".into() }).unwrap();
+        assert_eq!(adapter.poll_event(), Some(AdapterEvent::DeviceConnected(DeviceDescriptor { id: DeviceId(8), name: "test-controller".into() })));
     }
 
     #[test]
-    fn shutdown_discards_pending_events_and_rejects_new_work() {
+    fn shutdown_discards_pending_events_and_rejects_new_work()) {
         let mut adapter = FakeInputAdapter::default();
         adapter.connect(device()).unwrap();
         adapter.shutdown();
