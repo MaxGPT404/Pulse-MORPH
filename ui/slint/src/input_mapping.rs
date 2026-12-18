@@ -41,6 +41,21 @@ pub struct TriggerBinding {
 }
 
 impl InputMappingProfile {
+    pub fn button_action(
+        &self,
+        mode: UiMode,
+        input_id: &str,
+        pressed: bool,
+    ) -> Option<&str> {
+        if !pressed {
+            return None;
+        }
+        self.button_bindings
+            .iter()
+            .find(|binding| binding.mode == mode && binding.input_id == input_id)
+            .map(|binding| binding.action_id.as_str())
+    }
+
     pub fn from_json(source: &str) -> Result<Self, String> {
         let profile: Self = serde_json::from_str(source)
             .map_err(|error| format!("Invalid input mapping JSON: {error}"))?;
@@ -113,6 +128,40 @@ mod tests {
         assert_eq!(profile.profile_id, "morph-generic-example");
         assert_eq!(profile.button_bindings.len(), 2);
         assert_eq!(profile.axis_bindings.len(), 2);
+    }
+
+    #[test]
+    fn menu_input_maps_to_mode_switch_in_both_modes() {
+        let profile = InputMappingProfile::from_json(EXAMPLE).unwrap();
+        assert_eq!(
+            profile.button_action(
+                crate::mode::UiMode::ConsoleGame, "BTN_MENU", true
+            ),
+            Some("system.switch_mode")
+        );
+        assert_eq!(
+            profile.button_action(
+                crate::mode::UiMode::Computer, "BTN_MENU", true
+            ),
+            Some("system.switch_mode")
+        );
+    }
+
+    #[test]
+    fn released_or_unknown_buttons_do_not_dispatch_actions() {
+        let profile = InputMappingProfile::from_json(EXAMPLE).unwrap();
+        assert_eq!(
+            profile.button_action(
+                crate::mode::UiMode::ConsoleGame, "BTN_MENU", false
+            ),
+            None
+        );
+        assert_eq!(
+            profile.button_action(
+                crate::mode::UiMode::ConsoleGame, "UNKNOWN", true
+            ),
+            None
+        );
     }
 
     #[test]
