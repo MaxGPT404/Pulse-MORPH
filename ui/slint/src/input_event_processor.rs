@@ -14,11 +14,15 @@ pub enum ProcessedInputEvent<'a> {
     BackendReset { message: &'a str },
     BackendRecovered,
 }
-#[derive(Default)]
 pub struct InputEventProcessor {
     connected: HashSet<DeviceId>,
     last_timestamp: HashMap<DeviceId, Duration>,
     backend_available: bool,
+}
+impl Default for InputEventProcessor {
+    fn default() -> Self {
+        Self { connected: HashSet::new(), last_timestamp: HashMap::new(), backend_available: true }
+    }
 }
 impl InputEventProcessor {
     pub fn process<'a>(&mut self, event: &'a AdapterEvent) -> Result<Option<ProcessedInputEvent<'a>>, InputEventProcessorError> {
