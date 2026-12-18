@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdexcept>
 
 // Portable debounce logic shared by ESP32 firmware and host-side tests.
 template <size_t ROWS, size_t COLUMNS>
@@ -38,6 +39,9 @@ class MatrixDebouncer {
   }
 
   bool is_pressed(size_t row, size_t column) const {
+    if (row >= ROWS || column >= COLUMNS) {
+      throw std::out_of_range("Matrix position is outside configured dimensions");
+    }
     return stable_state_[row][column];
   }
 
