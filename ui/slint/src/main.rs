@@ -26,7 +26,7 @@ fn main() -> Result<(), slint::PlatformError> {
     window.on_input_source_requested(move |input_id| {
         let active_mode = mode_state.get();
         if let Some(action_id) =
-            profile_state.button_action(active_mode, input_id.as_str(), true)
+            profile_state.button_action(active_mode, input_id.as_str())
         {
             if let Ok(next_mode) = dispatch_action(active_mode, action_id) {
                 mode_state.set(next_mode);
