@@ -119,7 +119,7 @@ impl BoundedEventQueue {
         if self.events.len() >= INPUT_QUEUE_CAPACITY {
             self.overflow_count += 1;
             self.overflow_error_queued = true;
-            self.push_event(AdapterEvent::BackendError {
+            self.events.push_back(AdapterEvent::BackendError {
                 message: "input event queue overflow".into(),
             });
             self.high_water_mark = self.high_water_mark.max(self.events.len());
@@ -293,6 +293,12 @@ impl FakeInputAdapter {
         accepted
     }
 
+    fn push_event(&mut self, event: AdapterEvent) -> bool {
+        let accepted = self.events.push(event);
+        if !accepted { self.backend_available = false; self.connected.clear(); self.active_inputs.clear(); }
+        accepted
+    }
+
     fn ensure_running(&self) -> Result<(), AdapterError> {
         if self.shutdown { Err(AdapterError::AlreadyShutdown) } else { Ok(()) }
     }
@@ -339,7 +345,7 @@ impl InputAdapter for FakeInputAdapter {
     fn queue_diagnostics(&self) -> Option<InputQueueDiagnostics> { Some(self.events.diagnostics()) }
 
     fn poll_event(&mut self) -> Option<AdapterEvent> {
-        if self.shutdown { None } else { self.events.pop_front() }
+        if self.shutdown { None } else { self.events.pop() }
     }
 
     fn shutdown(&mut self) {
