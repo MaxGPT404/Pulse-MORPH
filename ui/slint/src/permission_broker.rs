@@ -378,6 +378,34 @@ mod tests {
     }
 
     #[test]
+    fn pending_approval_queue_has_a_hard_limit() {
+        let mut broker = broker();
+        let request = call("system.settings", "change_network", "network/profile-1");
+        for _ in 0..MAX_PENDING_APPROVALS {
+            broker.issue_approval(request.clone()).unwrap();
+        }
+        assert_eq!(
+            broker.issue_approval(request),
+            Err(AuthorizationError::TooManyPendingApprovals)
+        );
+    }
+
+    #[test]
+    fn deeply_nested_arguments_are_rejected() {
+        let mut broker = broker();
+        let mut request = call("notes", "read", "/notes/a");
+        let mut nested = Value::Null;
+        for _ in 0..(MAX_ARGUMENT_DEPTH + 1) {
+            nested = Value::Array(vec![nested]);
+        }
+        request.arguments = nested;
+        assert_eq!(
+            broker.authorize(&request, 0, None),
+            Err(AuthorizationError::ArgumentsTooLarge)
+        );
+    }
+
+    #[test]
     fn oversized_argument_payloads_are_rejected() {
         let mut broker = broker();
         let mut request = call("notes", "read", "/notes/a");
