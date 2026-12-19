@@ -2,11 +2,46 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::Duration;
+use std::sync::{Arc, atomic::{AtomicU64, Ordering}};
 use crate::input_mapping::NormalizedInputEvent;
 
 /// Monotonically increasing identifier for one connection session. IDs are never reused.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct DeviceId(pub u64);
+
+/// Allocates process-local session IDs that remain monotonic across backend restarts
+/// when the allocator is owned by the runtime and shared with replacement backends.
+/// Allocate and publish IDs from one logical producer so publication order matches ID order.
+#[derive(Clone, Debug)]
+pub struct DeviceIdAllocator {
+    next_id: Arc<AtomicU64>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DeviceIdAllocationError {
+    Exhausted,
+}
+
+impl Default for DeviceIdAllocator {
+    fn default() -> Self {
+        Self { next_id: Arc::new(AtomicU64::new(1)) }
+    }
+}
+
+impl DeviceIdAllocator {
+    /// Return the next ID. Zero is reserved as the exhausted sentinel; IDs never wrap.
+    pub fn allocate(&self) -> Result<DeviceId, DeviceIdAllocationError> {
+        self.next_id.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |next| {
+            if next == 0 {
+                None
+            } else if next == u64::MAX {
+                Some(0)
+            } else {
+                Some(next + 1)
+            }
+        }).map(DeviceId).map_err(|_| DeviceIdAllocationError::Exhausted)
+    }
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DeviceDescriptor {
@@ -451,6 +486,41 @@ mod tests {
     fn device() -> DeviceDescriptor {
         DeviceDescriptor { id: DeviceId(7), name: "test-controller".into() }
     }
+
+    #[test]
+    fn device_id_allocator_is_shared_across_clones() {
+        let allocator = super::DeviceIdAllocator::default();
+        assert_eq!(allocator.allocate(), Ok(DeviceId(1)));
+        assert_eq!(allocator.clone().allocate(), Ok(DeviceId(2)));
+        assert_eq!(allocator.allocate(), Ok(DeviceId(3)));
+    }
+
+    #[test]
+    fn device_id_allocator_is_unique_under_concurrent_use() {
+        let allocator = super::DeviceIdAllocator::default();
+        let workers: Vec<_> = (0..8).map(|_| {
+            let allocator = allocator.clone();
+            std::thread::spawn(move || {
+                (0..100).map(|_| allocator.allocate().unwrap().0).collect::<Vec<_>>()
+            })
+        }).collect();
+        let mut ids: Vec<u64> = workers.into_iter()
+            .flat_map(|worker| worker.join().unwrap())
+            .collect();
+        ids.sort_unstable();
+        assert_eq!(ids, (1..=800).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn device_id_allocator_fails_closed_instead_of_wrapping() {
+        let allocator = super::DeviceIdAllocator {
+            next_id: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(u64::MAX)),
+        };
+        assert_eq!(allocator.allocate(), Ok(DeviceId(u64::MAX)));
+        assert_eq!(allocator.allocate(), Err(super::DeviceIdAllocationError::Exhausted));
+        assert_eq!(allocator.allocate(), Err(super::DeviceIdAllocationError::Exhausted));
+    }
+
 
     #[test]
     fn connect_precedes_input_and_disconnect_ends_session() {
