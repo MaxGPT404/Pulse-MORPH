@@ -36,7 +36,7 @@ class WokwiBrowserExportTests(unittest.TestCase):
         part_ids = {part["id"] for part in diagram["parts"]}
         scenario = SCENARIO.read_text(encoding="utf-8")
 
-        targets = set(re.findall(r"part-id:\\s*([A-Za-z0-9_-]+)", scenario))
+        targets = set(re.findall(r"part-id:\s*([A-Za-z0-9_-]+)", scenario))
         self.assertEqual(targets, {"extra17", "extra18", "extra19", "extra20"})
         self.assertTrue(targets.issubset(part_ids))
 
