@@ -10,6 +10,11 @@ name: MORPH Slint Host Prototype
       - "ui/slint/**"
       - ".github/workflows/morph-slint-prototype.yml"
 
+# Не тратим ресурсы на устаревшие проверки той же ветки.
+concurrency:
+  group: slint-host-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -31,10 +36,13 @@ jobs:
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Check Slint prototype
-        run: cargo check --manifest-path ui/slint/Cargo.toml
+      # Сохраняем Cargo registry, git dependencies и target между запусками.
+      - name: Cache Rust dependencies and build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ui/slint -> target
 
-      - name: Test UI mode state machine
+      - name: Test Slint prototype
         run: cargo test --manifest-path ui/slint/Cargo.toml
 
       - name: Build Slint prototype

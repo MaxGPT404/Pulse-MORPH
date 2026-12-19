@@ -34,6 +34,9 @@ pub trait RoutedActionSink {
     fn on_system_event(&mut self, event: SemanticInputEvent<'_>);
     fn on_shell_event(&mut self, event: SemanticInputEvent<'_>);
     fn on_application_event(&mut self, event: SemanticInputEvent<'_>);
+    /// Clear every held virtual control after backend loss or queue overflow.
+    fn on_backend_reset(&mut self);
+    fn on_device_reset(&mut self, device_id: crate::input_adapter::DeviceId);
 }
 
 pub fn route_semantic_event<'a>(
@@ -196,6 +199,26 @@ mod tests {
 
 
     #[test]
+    fn fake_adapter_event_flows_through_profile_and_action_router() {
+        use crate::input_adapter::{AdapterEvent, DeviceDescriptor, DeviceId, FakeInputAdapter, InputAdapter, InputValue};
+        use std::time::Duration;
+
+        let profile = InputMappingProfile::from_json(include_str!("../../../hardware/input-mappings/morph-generic-example.json")).unwrap();
+        let mut adapter = FakeInputAdapter::default();
+        adapter.connect(DeviceDescriptor { id: DeviceId(42), name: "integration-test".into() }).unwrap();
+        adapter.input(DeviceId(42), Duration::from_millis(1), InputValue::Button { input_id: "BTN_MENU".into(), pressed: true }).unwrap();
+        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceConnected(_))));
+        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceStateSnapshot { values, .. }) if values.is_empty()));
+        let event = adapter.poll_event().unwrap();
+        let (device_id, timestamp, normalized) = event.normalized_input().unwrap();
+        assert_eq!(device_id, DeviceId(42));
+        assert_eq!(timestamp, Duration::from_millis(1));
+        let semantic = profile.map_event(UiMode::ConsoleGame, normalized).unwrap().unwrap();
+        let routed = route_semantic_event(ActionRoutingContext { mode: UiMode::ConsoleGame, foreground_application: None }, semantic).unwrap();
+        assert_eq!(routed.target, ActionTarget::System);
+    }
+
+    #[test]
     fn full_input_profile_to_foreground_session_path_is_enforced() {
         let profile = InputMappingProfile::from_json(include_str!(
             "../../../hardware/input-mappings/morph-generic-example.json"
@@ -281,6 +304,8 @@ mod tests {
         fn on_application_event(&mut self, _event: SemanticInputEvent<'_>) {
             self.application += 1;
         }
+        fn on_backend_reset(&mut self) {}
+        fn on_device_reset(&mut self, _device_id: crate::input_adapter::DeviceId) {}
     }
 
     #[test]

@@ -1,10 +1,23 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+// Эти контракты пока проверяются unit tests; реальные runtime-потребители ещё подключаются.
+#[cfg_attr(not(test), allow(dead_code))]
 mod action_router;
+#[cfg_attr(not(test), allow(dead_code))]
 mod app_session;
+#[cfg_attr(not(test), allow(dead_code))]
 mod input_mapping;
+#[cfg_attr(not(test), allow(dead_code))]
 mod input_adapter;
+#[cfg_attr(not(test), allow(dead_code))]
+mod input_event_processor;
+#[cfg_attr(not(test), allow(dead_code))]
+mod input_event_dispatcher;
+#[cfg_attr(not(test), allow(dead_code))]
+mod input_runtime;
+#[cfg_attr(not(test), allow(dead_code))]
+mod permission_broker;
 mod mode;
 
 use action_router::{route_semantic_event, ActionRoutingContext, ActionTarget};

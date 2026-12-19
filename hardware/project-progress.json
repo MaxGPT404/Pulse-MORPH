@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-18",
+  "updated": "2026-12-19",
   "method": "Оценка по подтверждённым результатам и контрольным точкам, а не по числу файлов или коммитов. Процент этапа — экспертная оценка зрелости его результата.",
   "phases": [
     {
@@ -34,10 +34,10 @@
       "id": "software",
       "name": "Программная основа",
       "weight": 20,
-      "completion": 25,
+      "completion": 30,
       "status": "in_progress",
-      "result": "Есть проверяемые модели MORPH, HAL, ввода, режимов и приложений; Slint + Rust host-прототип прошёл cargo check, cargo test и release-сборку в GitHub Actions.",
-      "next": "Развивать интерфейс и ввод, затем подготовить Linux-адаптеры после выбора платформы."
+      "result": "Есть проверяемые модели MORPH, HAL, ввода, режимов и приложений; Slint + Rust host-прототип. FakeInputAdapter использует bounded FIFO на 256 обычных событий с резервом BackendError, coalescing, overflow recovery, строковыми лимитами и метриками; InputRuntime получает снимок этих метрик после каждого прохода. Интеграционный тест проверяет путь overflow → BackendError → InputRuntimeDiagnostics, включая очистку устройств и сохранение счётчиков. Жизненный цикл DeviceId использует монотонную скалярную границу без накопления HashSet завершённых сессий. Протокол DeviceStateSnapshot реализован в AdapterEvent, ограниченной очереди, InputEventProcessor и InputEventDispatcher; live-ввод блокируется до синхронизации, ошибки snapshot сбрасывают состояние устройства. Host-тесты и release-сборка Rust-прототипа прошли в main run 50475842046.",
+      "next": "Проверить восстановление при удерживаемой физической кнопке во время BackendError; затем спроектировать потокобезопасную границу реального backend worker/consumer и producer-side snapshot queue."
     },
     {
       "id": "electronics",
@@ -76,8 +76,8 @@
       "next": "Собрать и документировать минимально работающую версию MORPH."
     }
   ],
-  "current_milestone": "Проверяемый host-прототип Pulse MORPH UI на Slint + Rust",
-  "next_milestone": "Подключить к Slint-прототипу независимый от UI backend ввода и подготовить основу для Linux input adapter",
+  "current_milestone": "Протокол DeviceStateSnapshot реализован в Rust input pipeline",
+  "next_milestone": "Проверить восстановление удерживаемой кнопки и спроектировать потокобезопасный Linux backend worker/consumer",
   "blockers": [
     "Не подтверждена точная ревизия Radxa CM5 IO Board и остаётся расхождение в документации 40-pin GPIO.",
     "Не выбран окончательный вычислительный модуль и его SKU.",

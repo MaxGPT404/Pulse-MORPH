@@ -71,10 +71,48 @@ class SlintPrototypeManifestTests(unittest.TestCase):
         self.assertIn("pub fn resume", sessions)
         self.assertIn("pub fn stop", sessions)
 
+
+    def test_input_adapter_resets_active_controls_before_disconnect(self):
+        adapter = (PROJECT / "src" / "input_adapter.rs").read_text(encoding="utf-8")
+        self.assertIn("active_inputs", adapter)
+        self.assertIn("disconnect_synthesizes_release_and_zero_events_before_device_removal", adapter)
+        self.assertIn("last_issued_device_id", adapter)
+        self.assertIn("DeviceIdAlreadyUsed", adapter)
+        self.assertIn("Monotonically increasing identifier for one connection session", adapter)
+        self.assertIn("reconnect_requires_a_new_device_id_for_the_new_session", adapter)
+        self.assertIn("InputValue::Button { input_id, pressed: false }", adapter)
+        self.assertIn("InputValue::Axis { axis_id, value: 0.0 }", adapter)
+        self.assertIn("InputValue::Trigger { trigger_id, value: 0.0 }", adapter)
+        self.assertIn("DeviceDisconnected { device_id }", adapter)
+
     def test_readme_does_not_claim_hardware_validation(self):
         readme = (PROJECT / "README.md").read_text(encoding="utf-8")
         self.assertIn("не проверяет", readme)
         self.assertIn("RK3588S2", readme)
+
+
+    def test_input_event_processor_rejects_duplicate_backend_failure_and_late_lifecycle_events(self):
+        processor = (PROJECT / "src" / "input_event_processor.rs").read_text(encoding="utf-8")
+        self.assertIn("if !self.backend_available", processor)
+        self.assertIn("BackendUnavailable", processor)
+        self.assertIn("backend_reset_cancels_pending_snapshot_until_fresh_session", processor)
+        self.assertIn("disconnect_and_device_error_cancel_pending_snapshot", processor)
+        self.assertIn("highest_device_id", processor)
+        self.assertIn("invalidate_device", processor)
+        self.assertIn("DeviceIdAlreadyRetired", processor)
+        self.assertNotIn("retired: HashSet", processor)
+        self.assertNotIn("retired.extend", processor)
+
+    def test_input_event_dispatcher_connects_adapter_processor_mapping_and_router(self):
+        dispatcher = (PROJECT / "src" / "input_event_dispatcher.rs").read_text(encoding="utf-8")
+        self.assertIn("InputEventProcessor", dispatcher)
+        self.assertIn("profile.map_event", dispatcher)
+        self.assertIn("route_semantic_event", dispatcher)
+        self.assertIn("dispatch_routed_event", dispatcher)
+        self.assertIn("message: message.to_owned()", dispatcher)
+        self.assertIn("reason: reason.map(str::to_owned)", dispatcher)
+        self.assertIn("backend_failure_requires_recovery_before_dispatch_continues", dispatcher)
+        self.assertIn("device_error_reason_is_preserved_for_diagnostics", dispatcher)
 
 
 if __name__ == "__main__":
