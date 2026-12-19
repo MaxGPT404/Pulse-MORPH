@@ -131,7 +131,7 @@ impl BoundedEventQueue {
     }
 
     fn pop(&mut self) -> Option<AdapterEvent> {
-        let event = self.events.pop();
+        let event = self.events.pop_front();
         if matches!(&event, Some(AdapterEvent::BackendError { message }) if message == "input event queue overflow") {
             self.overflow_error_queued = false;
         }
@@ -575,6 +575,64 @@ mod tests {
             InputValue::Button { input_id: "BTN_A".into(), pressed: true },
         ).unwrap();
         assert!(matches!(adapter.poll_event(), Some(AdapterEvent::Input { timestamp, .. }) if timestamp == Duration::from_millis(3)));
+    }
+
+
+    #[test]
+    fn adjacent_axis_updates_are_coalesced_but_buttons_are_barriers() {
+        let mut adapter = FakeInputAdapter::default();
+        adapter.connect(device()).unwrap();
+        adapter.poll_event();
+        adapter.input(DeviceId(7), Duration::from_millis(1), InputValue::Axis { axis_id: "LX".into(), value: 0.1 }).unwrap();
+        adapter.input(DeviceId(7), Duration::from_millis(2), InputValue::Axis { axis_id: "LX".into(), value: 0.8 }).unwrap();
+        assert_eq!(adapter.queue_diagnostics().unwrap().coalesced_events, 1);
+        adapter.input(DeviceId(7), Duration::from_millis(3), InputValue::Button { input_id: "BTN_A".into(), pressed: true }).unwrap();
+        adapter.input(DeviceId(7), Duration::from_millis(4), InputValue::Axis { axis_id: "LX".into(), value: 0.4 }).unwrap();
+        assert_eq!(adapter.queue_diagnostics().unwrap().depth, 3);
+        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::Input { timestamp, value: InputValue::Axis { value: 0.8, .. }, .. }) if timestamp == Duration::from_millis(2)));
+        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::Input { value: InputValue::Button { pressed: true, .. }, .. })));
+        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::Input { timestamp, value: InputValue::Axis { value: 0.4, .. }, .. }) if timestamp == Duration::from_millis(4)));
+    }
+
+    #[test]
+    fn overflow_reserves_backend_error_and_requires_recovery() {
+        let mut adapter = FakeInputAdapter::default();
+        adapter.connect(device()).unwrap();
+        for index in 0..(super::INPUT_QUEUE_CAPACITY - 1) {
+            let input_id = format!("BTN_{index}");
+            adapter.input(
+                DeviceId(7),
+                Duration::from_millis(index as u64 + 1),
+                InputValue::Button { input_id, pressed: true },
+            ).unwrap();
+        }
+        assert_eq!(
+            adapter.input(
+                DeviceId(7),
+                Duration::from_millis(super::INPUT_QUEUE_CAPACITY as u64),
+                InputValue::Button { input_id: "OVERFLOW".into(), pressed: true },
+            ),
+            Err(AdapterError::QueueOverflow),
+        );
+        let diagnostics = adapter.queue_diagnostics().unwrap();
+        assert_eq!(diagnostics.capacity, super::INPUT_QUEUE_CAPACITY);
+        assert_eq!(diagnostics.depth, super::INPUT_QUEUE_CAPACITY + 1);
+        assert_eq!(diagnostics.high_water_mark, super::INPUT_QUEUE_CAPACITY + 1);
+        assert_eq!(diagnostics.overflow_count, 1);
+        assert_eq!(adapter.input(
+            DeviceId(7),
+            Duration::from_millis(300),
+            InputValue::Button { input_id: "LATE".into(), pressed: true },
+        ), Err(AdapterError::BackendUnavailable));
+
+        for index in 0..super::INPUT_QUEUE_CAPACITY {
+            assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceConnected(_))) || matches!(adapter.poll_event(), Some(AdapterEvent::Input { .. })));
+        }
+        assert_eq!(adapter.poll_event(), Some(AdapterEvent::BackendError { message: "input event queue overflow".into() }));
+        adapter.recover_backend().unwrap();
+        assert_eq!(adapter.poll_event(), Some(AdapterEvent::BackendRecovered));
+        adapter.connect(DeviceDescriptor { id: DeviceId(8), name: "fresh-controller".into() }).unwrap();
+        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceConnected(_))));
     }
 
     #[test]
