@@ -113,18 +113,35 @@ impl SpscInputConsumer {
     }
 }
 
-fn event_within_payload_limits(event: &AdapterEvent) -> bool {
-    let control_id_is_bounded = |value: &crate::input_adapter::InputValue| match value {
-        crate::input_adapter::InputValue::Button { input_id, .. } => input_id.len() <= MAX_CONTROL_ID_BYTES,
-        crate::input_adapter::InputValue::Axis { axis_id, .. } => axis_id.len() <= MAX_CONTROL_ID_BYTES,
-        crate::input_adapter::InputValue::Trigger { trigger_id, .. } => trigger_id.len() <= MAX_CONTROL_ID_BYTES,
-    };
-    match event {
-        AdapterEvent::DeviceConnected(device) => device.name.len() <= MAX_DEVICE_NAME_BYTES,
-        AdapterEvent::DeviceStateSnapshot { values, .. } => {
-            values.len() <= 128 && values.iter().all(control_id_is_bounded)
+fn valid_control_value(value: &crate::input_adapter::InputValue) -> bool {
+    match value {
+        crate::input_adapter::InputValue::Button { input_id, .. } => {
+            !input_id.trim().is_empty() && input_id.len() <= MAX_CONTROL_ID_BYTES
         }
-        AdapterEvent::Input { value, .. } => control_id_is_bounded(value),
+        crate::input_adapter::InputValue::Axis { axis_id, value } => {
+            !axis_id.trim().is_empty()
+                && axis_id.len() <= MAX_CONTROL_ID_BYTES
+                && value.is_finite()
+                && (-1.0..=1.0).contains(value)
+        }
+        crate::input_adapter::InputValue::Trigger { trigger_id, value } => {
+            !trigger_id.trim().is_empty()
+                && trigger_id.len() <= MAX_CONTROL_ID_BYTES
+                && value.is_finite()
+                && (0.0..=1.0).contains(value)
+        }
+    }
+}
+
+fn event_within_payload_limits(event: &AdapterEvent) -> bool {
+    match event {
+        AdapterEvent::DeviceConnected(device) => {
+            !device.name.trim().is_empty() && device.name.len() <= MAX_DEVICE_NAME_BYTES
+        }
+        AdapterEvent::DeviceStateSnapshot { values, .. } => {
+            values.len() <= 128 && values.iter().all(valid_control_value)
+        }
+        AdapterEvent::Input { value, .. } => valid_control_value(value),
         AdapterEvent::DeviceError { message, .. } => message.len() <= MAX_ERROR_MESSAGE_BYTES,
         AdapterEvent::DeviceDisconnected { .. } => true,
         AdapterEvent::BackendError { .. } | AdapterEvent::BackendRecovered => false,
@@ -156,6 +173,14 @@ mod tests {
         }
     }
 
+    fn event_with_axis(value: f32) -> AdapterEvent {
+        AdapterEvent::Input {
+            device_id: DeviceId(1),
+            timestamp: Duration::ZERO,
+            value: InputValue::Axis { axis_id: "STICK_LEFT_X".into(), value },
+        }
+    }
+
     fn sequence(event: AdapterEvent) -> u64 {
         match event {
             AdapterEvent::Input { timestamp, .. } => timestamp.as_nanos() as u64,
@@ -180,6 +205,22 @@ mod tests {
             id: DeviceId(1), name: "x".repeat(129),
         });
         assert_eq!(producer.try_publish(oversized), PublishOutcome::InvalidEvent);
+        assert_eq!(
+            producer.try_publish(event_with_axis(f32::NAN)),
+            PublishOutcome::InvalidEvent
+        );
+        assert_eq!(
+            producer.try_publish(event_with_axis(1.01)),
+            PublishOutcome::InvalidEvent
+        );
+        assert_eq!(
+            producer.try_publish(AdapterEvent::Input {
+                device_id: DeviceId(1),
+                timestamp: Duration::ZERO,
+                value: InputValue::Button { input_id: "  ".into(), pressed: true },
+            }),
+            PublishOutcome::InvalidEvent
+        );
         assert!(consumer.try_pop().is_none());
     }
 
