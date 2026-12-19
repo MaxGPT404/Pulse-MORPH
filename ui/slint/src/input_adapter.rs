@@ -122,6 +122,7 @@ impl BoundedEventQueue {
         }
         if self.events.len() >= INPUT_QUEUE_CAPACITY {
             self.overflow_count += 1;
+            self.rejected_events += 1;
             self.overflow_error_queued = true;
             self.events.push_back(AdapterEvent::BackendError {
                 message: "input event queue overflow".into(),
@@ -638,6 +639,7 @@ mod tests {
             Duration::from_millis(300),
             InputValue::Button { input_id: "LATE".into(), pressed: true },
         ), Err(AdapterError::BackendUnavailable));
+        assert_eq!(adapter.recover_backend(), Err(AdapterError::QueueOverflow));
 
         for index in 0..super::INPUT_QUEUE_CAPACITY {
             let event = adapter.poll_event().expect("queued event must remain before overflow marker");
