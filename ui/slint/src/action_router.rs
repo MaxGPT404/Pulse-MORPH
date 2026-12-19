@@ -36,6 +36,7 @@ pub trait RoutedActionSink {
     fn on_application_event(&mut self, event: SemanticInputEvent<'_>);
     /// Clear every held virtual control after backend loss or queue overflow.
     fn on_backend_reset(&mut self);
+    fn on_device_reset(&mut self, device_id: crate::input_adapter::DeviceId);
 }
 
 pub fn route_semantic_event<'a>(
@@ -207,6 +208,7 @@ mod tests {
         adapter.connect(DeviceDescriptor { id: DeviceId(42), name: "integration-test".into() }).unwrap();
         adapter.input(DeviceId(42), Duration::from_millis(1), InputValue::Button { input_id: "BTN_MENU".into(), pressed: true }).unwrap();
         assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceConnected(_))));
+        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceStateSnapshot { values, .. }) if values.is_empty()));
         let event = adapter.poll_event().unwrap();
         let (device_id, timestamp, normalized) = event.normalized_input().unwrap();
         assert_eq!(device_id, DeviceId(42));
@@ -303,6 +305,7 @@ mod tests {
             self.application += 1;
         }
         fn on_backend_reset(&mut self) {}
+        fn on_device_reset(&mut self, _device_id: crate::input_adapter::DeviceId) {}
     }
 
     #[test]

@@ -16,6 +16,7 @@ use crate::mode::UiMode;
 pub enum DispatchOutcome {
     NoEvent,
     DeviceConnected { device_id: crate::input_adapter::DeviceId },
+    DeviceStateSynchronized { device_id: crate::input_adapter::DeviceId, applied_controls: usize },
     InputMapped,
     InputUnmapped,
     DeviceDisconnected { device_id: crate::input_adapter::DeviceId, reason: Option<String> },
@@ -57,6 +58,16 @@ impl InputEventDispatcher {
             None => Ok(DispatchOutcome::NoEvent),
             Some(ProcessedInputEvent::DeviceConnected { device_id }) => {
                 Ok(DispatchOutcome::DeviceConnected { device_id })
+            }
+            Some(ProcessedInputEvent::DeviceStateSnapshot { device_id, values, .. }) => {
+                let mut routed = Vec::new();
+                for value in values {
+                    let normalized = match value { crate::input_adapter::InputValue::Button { input_id, pressed } => crate::input_mapping::NormalizedInputEvent::Button { input_id, pressed: *pressed }, crate::input_adapter::InputValue::Axis { axis_id, value } => crate::input_mapping::NormalizedInputEvent::Axis { axis_id, value: *value }, crate::input_adapter::InputValue::Trigger { trigger_id, value } => crate::input_mapping::NormalizedInputEvent::Trigger { trigger_id, value: *value } };
+                    let semantic = match profile.map_event(mode, normalized) { Ok(Some(v)) => v, Ok(None) => continue, Err(e) => { sink.on_device_reset(device_id); return Err(DispatchError::Mapping(e)); } };
+                    match route_semantic_event(ActionRoutingContext { mode, foreground_application }, semantic) { Ok(v) => routed.push(v), Err(e) => { sink.on_device_reset(device_id); return Err(DispatchError::Routing(e)); } }
+                }
+                sink.on_device_reset(device_id); let applied_controls = routed.len(); for event in routed { dispatch_routed_event(sink, event); }
+                Ok(DispatchOutcome::DeviceStateSynchronized { device_id, applied_controls })
             }
             Some(ProcessedInputEvent::DeviceDisconnected { device_id, reason }) => {
                 Ok(DispatchOutcome::DeviceDisconnected { device_id, reason: reason.map(str::to_owned) })
@@ -105,6 +116,7 @@ mod tests {
         fn on_shell_event(&mut self, _: SemanticInputEvent<'_>) { self.shell += 1; }
         fn on_application_event(&mut self, _: SemanticInputEvent<'_>) { self.application += 1; }
         fn on_backend_reset(&mut self) { self.resets += 1; }
+        fn on_device_reset(&mut self, _device_id: DeviceId) {}
     }
 
     fn device() -> DeviceDescriptor {
@@ -123,6 +135,7 @@ mod tests {
         let mut sink = Sink::default();
 
         assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::DeviceConnected { device_id: DeviceId(1) }));
+        assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::DeviceStateSynchronized { device_id: DeviceId(1), applied_controls: 0 }));
         assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::InputMapped));
         assert_eq!(sink.system, 1);
         assert_eq!(sink.shell + sink.application, 0);
@@ -160,6 +173,7 @@ mod tests {
         let mut sink = Sink::default();
 
         assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::DeviceConnected { device_id: DeviceId(1) }));
+        assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::DeviceStateSynchronized { device_id: DeviceId(1), applied_controls: 0 }));
         assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::BackendReset { message: "test failure".into() }));
         assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::BackendRecovered));
         assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::NoEvent));
@@ -175,6 +189,7 @@ mod tests {
         let mut dispatcher = InputEventDispatcher::default();
         let mut sink = Sink::default();
         assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::DeviceConnected { device_id: DeviceId(1) }));
+        assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::DeviceStateSynchronized { device_id: DeviceId(1), applied_controls: 0 }));
         assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::DeviceDisconnected { device_id: DeviceId(1), reason: Some("controller read failed".into()) }));
     }
 

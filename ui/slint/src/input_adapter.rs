@@ -25,6 +25,7 @@ pub enum InputValue {
 #[allow(dead_code)] // DeviceError и BackendError являются частью контракта для будущего Linux backend.
 pub enum AdapterEvent {
     DeviceConnected(DeviceDescriptor),
+    DeviceStateSnapshot { device_id: DeviceId, timestamp: Duration, values: Vec<InputValue> },
     Input {
         device_id: DeviceId,
         timestamp: Duration,
@@ -217,7 +218,9 @@ impl FakeInputAdapter {
         self.last_issued_device_id = Some(descriptor.id);
         self.connected.insert(descriptor.id);
         self.active_inputs.insert(descriptor.id, HashMap::new());
+        let device_id = descriptor.id;
         if !self.push_event(AdapterEvent::DeviceConnected(descriptor)) { return Err(AdapterError::QueueOverflow); }
+        if !self.push_event(AdapterEvent::DeviceStateSnapshot { device_id, timestamp: Duration::ZERO, values: Vec::new() }) { return Err(AdapterError::QueueOverflow); }
         Ok(())
     }
 
@@ -421,6 +424,7 @@ mod tests {
         ).unwrap();
         adapter.disconnect(DeviceId(7)).unwrap();
         assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceConnected(_))));
+        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceStateSnapshot { values, .. }) if values.is_empty()));
         assert!(matches!(adapter.poll_event(), Some(AdapterEvent::Input { value: InputValue::Button { pressed: true, .. }, .. })));
         assert!(matches!(adapter.poll_event(), Some(AdapterEvent::Input { value: InputValue::Button { pressed: false, .. }, .. })));
         assert_eq!(adapter.poll_event(), Some(AdapterEvent::DeviceDisconnected { device_id: DeviceId(7) }));
@@ -487,6 +491,7 @@ mod tests {
         let mut adapter = FakeInputAdapter::default();
         adapter.connect(device()).unwrap();
         assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceConnected(_))));
+        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceStateSnapshot { values, .. }) if values.is_empty()));
         adapter.input(
             DeviceId(7), Duration::from_millis(1),
             InputValue::Button { input_id: "BTN_A".into(), pressed: true },
@@ -532,6 +537,7 @@ mod tests {
         let mut adapter = FakeInputAdapter::default();
         adapter.connect(device()).unwrap();
         adapter.poll_event();
+        adapter.poll_event();
         adapter.input(
             DeviceId(7), Duration::from_millis(1),
             InputValue::Button { input_id: "BTN_A".into(), pressed: true },
@@ -551,6 +557,7 @@ mod tests {
         let mut adapter = FakeInputAdapter::default();
         adapter.connect(device()).unwrap();
         adapter.poll_event();
+        adapter.poll_event();
         adapter.input(DeviceId(7), Duration::from_millis(5), InputValue::Button { input_id: "BTN_A".into(), pressed: true }).unwrap();
         adapter.poll_event();
         adapter.fail_device(DeviceId(7), "read failure".into()).unwrap();
@@ -563,6 +570,7 @@ mod tests {
     fn backend_failure_resets_all_controls_and_requires_recovery() {
         let mut adapter = FakeInputAdapter::default();
         adapter.connect(device()).unwrap();
+        adapter.poll_event();
         adapter.poll_event();
         adapter.input(DeviceId(7), Duration::from_millis(4), InputValue::Button { input_id: "BTN_A".into(), pressed: true }).unwrap();
         adapter.poll_event();
@@ -595,6 +603,7 @@ mod tests {
         ).unwrap();
 
         assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceConnected(_))));
+        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceStateSnapshot { values, .. }) if values.is_empty()));
         assert!(matches!(adapter.poll_event(), Some(AdapterEvent::Input { timestamp, value: InputValue::Button { pressed: true, .. }, .. }) if timestamp == Duration::from_millis(1)));
         assert!(matches!(adapter.poll_event(), Some(AdapterEvent::Input { timestamp, value: InputValue::Button { pressed: false, .. }, .. }) if timestamp == Duration::from_millis(2)));
         assert_eq!(adapter.poll_event(), None);
@@ -610,6 +619,7 @@ mod tests {
     fn adjacent_axis_updates_are_coalesced_but_buttons_are_barriers() {
         let mut adapter = FakeInputAdapter::default();
         adapter.connect(device()).unwrap();
+        adapter.poll_event();
         adapter.poll_event();
         adapter.input(DeviceId(7), Duration::from_millis(1), InputValue::Axis { axis_id: "LX".into(), value: 0.1 }).unwrap();
         adapter.input(DeviceId(7), Duration::from_millis(2), InputValue::Axis { axis_id: "LX".into(), value: 0.8 }).unwrap();
@@ -667,6 +677,7 @@ mod tests {
         assert_eq!(adapter.poll_event(), Some(AdapterEvent::BackendRecovered));
         adapter.connect(DeviceDescriptor { id: DeviceId(8), name: "fresh-controller".into() }).unwrap();
         assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceConnected(_))));
+        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceStateSnapshot { values, .. }) if values.is_empty()));
     }
 
 
@@ -689,6 +700,7 @@ mod tests {
         );
         adapter.fail_device(DeviceId(7), "e".repeat(super::MAX_ERROR_MESSAGE_BYTES + 20)).unwrap();
         assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceConnected(_))));
+        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceStateSnapshot { values, .. }) if values.is_empty()));
         assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceError { message, .. }) if message.len() == super::MAX_ERROR_MESSAGE_BYTES));
     }
 
