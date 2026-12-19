@@ -93,6 +93,11 @@ impl SpscInputProducer {
         self.stopped
     }
 
+    /// True after the runtime has dropped its consumer endpoints.
+    pub fn consumer_abandoned(&self) -> bool {
+        self.events.is_abandoned() && self.emergency.is_abandoned()
+    }
+
     fn publish_emergency_error(&mut self, message: String) {
         // Один producer и флаг stopped гарантируют не более одной записи.
         // Отдельная очередь ёмкостью 1 не зависит от заполненности основной.
@@ -110,6 +115,11 @@ impl SpscInputConsumer {
 
     pub fn is_empty(&mut self) -> bool {
         self.events.is_empty() && self.emergency.is_empty()
+    }
+
+    /// True after the worker has dropped both producer endpoints.
+    pub fn producer_abandoned(&self) -> bool {
+        self.events.is_abandoned() && self.emergency.is_abandoned()
     }
 }
 
@@ -286,6 +296,19 @@ mod tests {
             }
             other => panic!("ожидался BackendError, получено {other:?}"),
         }
+    }
+
+    #[test]
+    fn endpoints_detect_peer_shutdown() {
+        let (producer, consumer) = spsc_input_queue(2).unwrap();
+        assert!(!producer.consumer_abandoned());
+        assert!(!consumer.producer_abandoned());
+        drop(consumer);
+        assert!(producer.consumer_abandoned());
+
+        let (producer, consumer) = spsc_input_queue(2).unwrap();
+        drop(producer);
+        assert!(consumer.producer_abandoned());
     }
 
     #[test]
