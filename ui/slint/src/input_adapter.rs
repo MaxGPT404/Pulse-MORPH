@@ -258,15 +258,15 @@ impl FakeInputAdapter {
         let timestamp = self.last_timestamp.get(&device_id).copied().unwrap_or(Duration::ZERO);
         if let Some(active) = self.active_inputs.remove(&device_id) {
             for (_, value) in active {
-                let released = match value {
-                    InputValue::Button { input_id, .. } => InputValue::Button { input_id, pressed: false },
-                    InputValue::Axis { axis_id, .. } => InputValue::Axis { axis_id, value: 0.0 },
-                    InputValue::Trigger { trigger_id, .. } => InputValue::Trigger { trigger_id, value: 0.0 },
-                };
-                self.push_event(AdapterEvent::Input { device_id, timestamp, value: released });
+                let released = released_value(value);
+                if !self.push_event(AdapterEvent::Input { device_id, timestamp, value: released }) {
+                    return Err(AdapterError::QueueOverflow);
+                }
             }
         }
-        self.push_event(AdapterEvent::DeviceDisconnected { device_id });
+        if !self.push_event(AdapterEvent::DeviceDisconnected { device_id }) {
+            return Err(AdapterError::QueueOverflow);
+        }
         self.last_timestamp.remove(&device_id);
         Ok(())
     }
@@ -281,15 +281,15 @@ impl FakeInputAdapter {
         let timestamp = self.last_timestamp.get(&device_id).copied().unwrap_or(Duration::ZERO);
         if let Some(active) = self.active_inputs.remove(&device_id) {
             for (_, value) in active {
-                let released = match value {
-                    InputValue::Button { input_id, .. } => InputValue::Button { input_id, pressed: false },
-                    InputValue::Axis { axis_id, .. } => InputValue::Axis { axis_id, value: 0.0 },
-                    InputValue::Trigger { trigger_id, .. } => InputValue::Trigger { trigger_id, value: 0.0 },
-                };
-                self.push_event(AdapterEvent::Input { device_id, timestamp, value: released });
+                let released = released_value(value);
+                if !self.push_event(AdapterEvent::Input { device_id, timestamp, value: released }) {
+                    return Err(AdapterError::QueueOverflow);
+                }
             }
         }
-        self.push_event(AdapterEvent::DeviceError { device_id, message: bounded_message(message) });
+        if !self.push_event(AdapterEvent::DeviceError { device_id, message: bounded_message(message) }) {
+            return Err(AdapterError::QueueOverflow);
+        }
         self.last_timestamp.remove(&device_id);
         Ok(())
     }
@@ -317,19 +317,19 @@ impl FakeInputAdapter {
             let timestamp = self.last_timestamp.get(&device_id).copied().unwrap_or(Duration::ZERO);
             if let Some(active) = self.active_inputs.remove(&device_id) {
                 for (_, value) in active {
-                    let released = match value {
-                        InputValue::Button { input_id, .. } => InputValue::Button { input_id, pressed: false },
-                        InputValue::Axis { axis_id, .. } => InputValue::Axis { axis_id, value: 0.0 },
-                        InputValue::Trigger { trigger_id, .. } => InputValue::Trigger { trigger_id, value: 0.0 },
-                    };
-                    self.push_event(AdapterEvent::Input { device_id, timestamp, value: released });
+                    let released = released_value(value);
+                    if !self.push_event(AdapterEvent::Input { device_id, timestamp, value: released }) {
+                        return Err(AdapterError::QueueOverflow);
+                    }
                 }
             }
         }
         self.connected.clear();
         self.last_timestamp.clear();
         self.backend_available = false;
-        self.push_event(AdapterEvent::BackendError { message: bounded_message(message) });
+        if !self.push_event(AdapterEvent::BackendError { message: bounded_message(message) }) {
+            return Err(AdapterError::QueueOverflow);
+        }
         Ok(())
     }
 
@@ -361,6 +361,14 @@ impl InputAdapter for FakeInputAdapter {
         self.last_timestamp.clear();
         self.events.clear();
         self.shutdown = true;
+    }
+}
+
+fn released_value(value: InputValue) -> InputValue {
+    match value {
+        InputValue::Button { input_id, .. } => InputValue::Button { input_id, pressed: false },
+        InputValue::Axis { axis_id, .. } => InputValue::Axis { axis_id, value: 0.0 },
+        InputValue::Trigger { trigger_id, .. } => InputValue::Trigger { trigger_id, value: 0.0 },
     }
 }
 
@@ -692,4 +700,40 @@ mod tests {
         assert_eq!(adapter.poll_event(), None);
         assert_eq!(adapter.connect(device()), Err(AdapterError::AlreadyShutdown));
     }
+    fn fill_queue_with_active_buttons(adapter: &mut FakeInputAdapter) {
+        adapter.connect(DeviceDescriptor { id: DeviceId(900), name: "overflow-test".into() }).unwrap();
+        for index in 0..255u64 {
+            adapter.input(DeviceId(900), Duration::from_millis(index + 1),
+                InputValue::Button { input_id: format!("BTN_{index}"), pressed: true }).unwrap();
+        }
+    }
+
+    #[test]
+    fn disconnect_reports_overflow_while_resetting_active_controls() {
+        let mut adapter = FakeInputAdapter::default();
+        fill_queue_with_active_buttons(&mut adapter);
+        assert_eq!(adapter.disconnect(DeviceId(900)), Err(AdapterError::QueueOverflow));
+        let diagnostics = adapter.queue_diagnostics().unwrap();
+        assert_eq!(diagnostics.overflow_count, 1);
+        assert_eq!(diagnostics.depth, 257);
+    }
+
+    #[test]
+    fn device_failure_reports_overflow_while_resetting_active_controls() {
+        let mut adapter = FakeInputAdapter::default();
+        fill_queue_with_active_buttons(&mut adapter);
+        assert_eq!(adapter.fail_device(DeviceId(900), "failure".into()), Err(AdapterError::QueueOverflow));
+        assert_eq!(adapter.queue_diagnostics().unwrap().overflow_count, 1);
+    }
+
+    #[test]
+    fn backend_failure_reports_overflow_while_resetting_active_controls() {
+        let mut adapter = FakeInputAdapter::default();
+        fill_queue_with_active_buttons(&mut adapter);
+        assert_eq!(adapter.fail_backend("backend failure".into()), Err(AdapterError::QueueOverflow));
+        let diagnostics = adapter.queue_diagnostics().unwrap();
+        assert_eq!(diagnostics.overflow_count, 1);
+        assert_eq!(diagnostics.depth, 257);
+    }
+
 }

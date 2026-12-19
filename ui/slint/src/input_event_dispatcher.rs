@@ -62,6 +62,7 @@ impl InputEventDispatcher {
                 Ok(DispatchOutcome::DeviceDisconnected { device_id, reason: reason.map(str::to_owned) })
             }
             Some(ProcessedInputEvent::BackendReset { message }) => {
+                sink.on_backend_reset();
                 Ok(DispatchOutcome::BackendReset { message: message.to_owned() })
             }
             Some(ProcessedInputEvent::BackendRecovered) => {
@@ -97,12 +98,13 @@ mod tests {
     const PROFILE: &str = include_str!("../../../hardware/input-mappings/morph-generic-example.json");
 
     #[derive(Default)]
-    struct Sink { system: usize, shell: usize, application: usize }
+    struct Sink { system: usize, shell: usize, application: usize, resets: usize }
 
     impl RoutedActionSink for Sink {
         fn on_system_event(&mut self, _: SemanticInputEvent<'_>) { self.system += 1; }
         fn on_shell_event(&mut self, _: SemanticInputEvent<'_>) { self.shell += 1; }
         fn on_application_event(&mut self, _: SemanticInputEvent<'_>) { self.application += 1; }
+        fn on_backend_reset(&mut self) { self.resets += 1; }
     }
 
     fn device() -> DeviceDescriptor {
@@ -161,6 +163,7 @@ mod tests {
         assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::BackendReset { message: "test failure".into() }));
         assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::BackendRecovered));
         assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::NoEvent));
+        assert_eq!(sink.resets, 1, "backend reset must clear consumer state exactly once");
     }
 
     #[test]

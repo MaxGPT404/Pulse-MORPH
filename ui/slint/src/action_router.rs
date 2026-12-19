@@ -34,6 +34,8 @@ pub trait RoutedActionSink {
     fn on_system_event(&mut self, event: SemanticInputEvent<'_>);
     fn on_shell_event(&mut self, event: SemanticInputEvent<'_>);
     fn on_application_event(&mut self, event: SemanticInputEvent<'_>);
+    /// Clear every held virtual control after backend loss or queue overflow.
+    fn on_backend_reset(&mut self);
 }
 
 pub fn route_semantic_event<'a>(
@@ -300,6 +302,7 @@ mod tests {
         fn on_application_event(&mut self, _event: SemanticInputEvent<'_>) {
             self.application += 1;
         }
+        fn on_backend_reset(&mut self) {}
     }
 
     #[test]
