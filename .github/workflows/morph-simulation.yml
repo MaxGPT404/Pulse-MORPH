@@ -131,6 +131,7 @@ jobs:
           path: wokwi/ui_board_matrix
           timeout: 15000
           expect_text: "MORPH UI Board: 5x4 matrix prototype"
+          scenario: test/matrix_inputs.test.yaml
 
       - name: Explain skipped Wokwi simulation
         if: ${{ env.WOKWI_CLI_TOKEN == '' }}
