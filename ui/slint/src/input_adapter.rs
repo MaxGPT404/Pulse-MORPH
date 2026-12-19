@@ -254,10 +254,10 @@ impl FakeInputAdapter {
                     InputValue::Axis { axis_id, .. } => InputValue::Axis { axis_id, value: 0.0 },
                     InputValue::Trigger { trigger_id, .. } => InputValue::Trigger { trigger_id, value: 0.0 },
                 };
-                self.events.push_back(AdapterEvent::Input { device_id, timestamp, value: released });
+                self.push_event(AdapterEvent::Input { device_id, timestamp, value: released });
             }
         }
-        self.events.push_back(AdapterEvent::DeviceDisconnected { device_id });
+        self.push_event(AdapterEvent::DeviceDisconnected { device_id });
         Ok(())
     }
 
@@ -276,10 +276,10 @@ impl FakeInputAdapter {
                     InputValue::Axis { axis_id, .. } => InputValue::Axis { axis_id, value: 0.0 },
                     InputValue::Trigger { trigger_id, .. } => InputValue::Trigger { trigger_id, value: 0.0 },
                 };
-                self.events.push_back(AdapterEvent::Input { device_id, timestamp, value: released });
+                self.push_event(AdapterEvent::Input { device_id, timestamp, value: released });
             }
         }
-        self.events.push_back(AdapterEvent::DeviceError { device_id, message });
+        self.push_event(AdapterEvent::DeviceError { device_id, message });
         Ok(())
     }
 
@@ -290,12 +290,6 @@ impl FakeInputAdapter {
             self.connected.clear();
             self.active_inputs.clear();
         }
-        accepted
-    }
-
-    fn push_event(&mut self, event: AdapterEvent) -> bool {
-        let accepted = self.events.push(event);
-        if !accepted { self.backend_available = false; self.connected.clear(); self.active_inputs.clear(); }
         accepted
     }
 
