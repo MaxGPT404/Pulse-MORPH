@@ -51,10 +51,10 @@ pub struct PermissionGrant {
     pub expires_at_ms: Option<u64>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct GrantId(u64);
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct ApprovalTicket(u64);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
