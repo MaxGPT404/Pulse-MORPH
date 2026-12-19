@@ -636,7 +636,7 @@ mod tests {
     fn overflow_reserves_backend_error_and_requires_recovery() {
         let mut adapter = FakeInputAdapter::default();
         adapter.connect(device()).unwrap();
-        for index in 0..(super::INPUT_QUEUE_CAPACITY - 1) {
+        for index in 0..(super::INPUT_QUEUE_CAPACITY - 2) {
             let input_id = format!("BTN_{index}");
             adapter.input(
                 DeviceId(7),
@@ -647,7 +647,7 @@ mod tests {
         assert_eq!(
             adapter.input(
                 DeviceId(7),
-                Duration::from_millis(super::INPUT_QUEUE_CAPACITY as u64),
+                Duration::from_millis((super::INPUT_QUEUE_CAPACITY - 1) as u64),
                 InputValue::Button { input_id: "OVERFLOW".into(), pressed: true },
             ),
             Err(AdapterError::QueueOverflow),
@@ -668,6 +668,8 @@ mod tests {
             let event = adapter.poll_event().expect("queued event must remain before overflow marker");
             if index == 0 {
                 assert!(matches!(event, AdapterEvent::DeviceConnected(_)));
+            } else if index == 1 {
+                assert!(matches!(event, AdapterEvent::DeviceStateSnapshot { values, .. } if values.is_empty()));
             } else {
                 assert!(matches!(event, AdapterEvent::Input { .. }));
             }
@@ -714,7 +716,7 @@ mod tests {
     }
     fn fill_queue_with_active_buttons(adapter: &mut FakeInputAdapter) {
         adapter.connect(DeviceDescriptor { id: DeviceId(900), name: "overflow-test".into() }).unwrap();
-        for index in 0..255u64 {
+        for index in 0..254u64 {
             adapter.input(DeviceId(900), Duration::from_millis(index + 1),
                 InputValue::Button { input_id: format!("BTN_{index}"), pressed: true }).unwrap();
         }

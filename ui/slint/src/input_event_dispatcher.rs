@@ -157,6 +157,7 @@ mod tests {
         dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink).unwrap();
         dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink).unwrap();
         assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::InputMapped));
+        assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::InputMapped));
         assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::DeviceDisconnected { device_id: DeviceId(1), reason: None }));
         assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink), Ok(DispatchOutcome::NoEvent));
         assert_eq!(sink.system, 2);
@@ -206,6 +207,7 @@ mod tests {
         }).unwrap();
         let mut dispatcher = InputEventDispatcher::default();
         let mut sink = Sink::default();
+        dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, Some(&app), &mut sink).unwrap();
         dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, Some(&app), &mut sink).unwrap();
         assert_eq!(dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, Some(&app), &mut sink), Ok(DispatchOutcome::InputMapped));
         assert_eq!(sink.application, 1);
