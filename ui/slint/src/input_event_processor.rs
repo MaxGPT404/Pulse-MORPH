@@ -11,12 +11,46 @@ AdapterEvent::Input{device_id,timestamp,..}=>{if !self.backend_available{return 
 AdapterEvent::DeviceDisconnected{device_id}=>{if !self.backend_available{return Err(InputEventProcessorError::BackendUnavailable)}if !self.connected.remove(device_id){return Err(InputEventProcessorError::DeviceNotConnected)}self.awaiting_snapshot.remove(device_id);self.last_timestamp.remove(device_id);Ok(Some(ProcessedInputEvent::DeviceDisconnected{device_id:*device_id,reason:None}))}
 AdapterEvent::DeviceError{device_id,message}=>{if !self.backend_available{return Err(InputEventProcessorError::BackendUnavailable)}if !self.connected.remove(device_id){return Err(InputEventProcessorError::DeviceNotConnected)}self.awaiting_snapshot.remove(device_id);self.last_timestamp.remove(device_id);Ok(Some(ProcessedInputEvent::DeviceDisconnected{device_id:*device_id,reason:Some(message)}))}
 AdapterEvent::BackendError{message}=>{if !self.backend_available{return Err(InputEventProcessorError::BackendUnavailable)}self.connected.clear();self.awaiting_snapshot.clear();self.last_timestamp.clear();self.backend_available=false;Ok(Some(ProcessedInputEvent::BackendReset{message}))}
-AdapterEvent::BackendRecovered=>{if self.backend_available{return Err(InputEventProcessorError::BackendAlreadyAvailable)}self.backend_available=true;Ok(Some(ProcessedInputEvent::BackendRecovered))}}}fn reject_snapshot<T>(&mut self,id:DeviceId,error:InputEventProcessorError)->Result<T,InputEventProcessorError>{self.connected.remove(&id);self.awaiting_snapshot.remove(&id);self.last_timestamp.remove(&id);Err(error)}pub fn is_connected(&self,id:DeviceId)->bool{self.connected.contains(&id)}}
+AdapterEvent::BackendRecovered=>{if self.backend_available{return Err(InputEventProcessorError::BackendAlreadyAvailable)}self.backend_available=true;Ok(Some(ProcessedInputEvent::BackendRecovered))}}}fn reject_snapshot<T>(&mut self,id:DeviceId,error:InputEventProcessorError)->Result<T,InputEventProcessorError>{self.connected.remove(&id);self.awaiting_snapshot.remove(&id);self.last_timestamp.remove(&id);Err(error)}/// Retire a session when a downstream consumer cannot apply its authoritative snapshot.
+/// The ID remains retired because highest_device_id is intentionally preserved.
+pub fn invalidate_device(&mut self,id:DeviceId)->bool{let was_connected=self.connected.remove(&id);self.awaiting_snapshot.remove(&id);self.last_timestamp.remove(&id);was_connected}
+pub fn is_connected(&self,id:DeviceId)->bool{self.connected.contains(&id)}}
 fn key(v:&InputValue)->(u8,&str){match v{InputValue::Button{input_id,..}=>(0,input_id),InputValue::Axis{axis_id,..}=>(1,axis_id),InputValue::Trigger{trigger_id,..}=>(2,trigger_id)}}
 fn active(v:&InputValue)->bool{match v{InputValue::Button{input_id,pressed}=>!input_id.trim().is_empty()&&input_id.len()<=64&&*pressed,InputValue::Axis{axis_id,value}=>!axis_id.trim().is_empty()&&axis_id.len()<=64&&value.is_finite()&&(-1.0..=1.0).contains(value)&&*value!=0.0,InputValue::Trigger{trigger_id,value}=>!trigger_id.trim().is_empty()&&trigger_id.len()<=64&&value.is_finite()&&(0.0..=1.0).contains(value)&&*value!=0.0}}
 #[cfg(test)]mod tests{use super::*;fn c()->AdapterEvent{AdapterEvent::DeviceConnected(crate::input_adapter::DeviceDescriptor{id:DeviceId(1),name:"test".into()})}fn s(v:Vec<InputValue>)->AdapterEvent{AdapterEvent::DeviceStateSnapshot{device_id:DeviceId(1),timestamp:Duration::ZERO,values:v}}fn i()->AdapterEvent{AdapterEvent::Input{device_id:DeviceId(1),timestamp:Duration::from_millis(1),value:InputValue::Button{input_id:"A".into(),pressed:true}}}
 #[test]fn live_input_waits_for_one_valid_snapshot(){let mut p=InputEventProcessor::default();p.process(&c()).unwrap();assert_eq!(p.process(&i()),Err(InputEventProcessorError::DeviceStateNotSynchronized));p.process(&s(vec![InputValue::Button{input_id:"A".into(),pressed:true}])).unwrap();assert!(p.process(&i()).is_ok());assert_eq!(p.process(&s(vec![])),Err(InputEventProcessorError::DeviceStateAlreadySynchronized));}
 #[test]fn duplicate_snapshot_retires_device(){let mut p=InputEventProcessor::default();p.process(&c()).unwrap();p.process(&s(vec![])).unwrap();assert_eq!(p.process(&s(vec![])),Err(InputEventProcessorError::DeviceStateAlreadySynchronized));assert!(!p.is_connected(DeviceId(1)));assert_eq!(p.process(&i()),Err(InputEventProcessorError::DeviceNotConnected));}
 #[test]fn invalid_snapshot_retires_device_and_rejects_late_input(){let mut p=InputEventProcessor::default();p.process(&c()).unwrap();assert_eq!(p.process(&s(vec![InputValue::Button{input_id:"A".into(),pressed:false}])),Err(InputEventProcessorError::InvalidDeviceStateSnapshot));assert!(!p.is_connected(DeviceId(1)));assert_eq!(p.process(&i()),Err(InputEventProcessorError::DeviceNotConnected));let newer=AdapterEvent::DeviceConnected(crate::input_adapter::DeviceDescriptor{id:DeviceId(2),name:"test".into()});assert!(p.process(&newer).is_ok());}
+#[test]
+fn disconnect_and_device_error_cancel_pending_snapshot() {
+    for termination in [
+        AdapterEvent::DeviceDisconnected { device_id: DeviceId(1) },
+        AdapterEvent::DeviceError { device_id: DeviceId(1), message: "read failed".into() },
+    ] {
+        let mut processor = InputEventProcessor::default();
+        processor.process(&c()).unwrap();
+        processor.process(&termination).unwrap();
+        assert_eq!(processor.process(&s(vec![])), Err(InputEventProcessorError::DeviceNotConnected));
+    }
+}
+
+#[test]
+fn backend_reset_cancels_pending_snapshot_until_fresh_session() {
+    let mut processor = InputEventProcessor::default();
+    processor.process(&c()).unwrap();
+    processor.process(&AdapterEvent::BackendError { message: "backend failed".into() }).unwrap();
+    assert_eq!(processor.process(&s(vec![])), Err(InputEventProcessorError::BackendUnavailable));
+    processor.process(&AdapterEvent::BackendRecovered).unwrap();
+    let newer = AdapterEvent::DeviceConnected(crate::input_adapter::DeviceDescriptor {
+        id: DeviceId(2), name: "reconnected".into(),
+    });
+    processor.process(&newer).unwrap();
+    assert_eq!(processor.process(&s(vec![])), Err(InputEventProcessorError::DeviceNotConnected));
+    let fresh = AdapterEvent::DeviceStateSnapshot {
+        device_id: DeviceId(2), timestamp: Duration::ZERO, values: vec![],
+    };
+    assert!(processor.process(&fresh).is_ok());
+}
+
 #[test]fn invalid_duplicate_neutral_and_oversized_snapshots_are_rejected(){let mut p=InputEventProcessor::default();p.process(&c()).unwrap();let dup=s(vec![InputValue::Button{input_id:"A".into(),pressed:true},InputValue::Button{input_id:"A".into(),pressed:true}]);assert_eq!(p.process(&dup),Err(InputEventProcessorError::InvalidDeviceStateSnapshot));let mut p=InputEventProcessor::default();p.process(&c()).unwrap();assert_eq!(p.process(&s(vec![InputValue::Axis{axis_id:"X".into(),value:0.0}])),Err(InputEventProcessorError::InvalidDeviceStateSnapshot));let mut p=InputEventProcessor::default();p.process(&c()).unwrap();let big=s((0..129).map(|n|InputValue::Button{input_id:format!("B{n}"),pressed:true}).collect());assert_eq!(p.process(&big),Err(InputEventProcessorError::InvalidDeviceStateSnapshot));}
 }

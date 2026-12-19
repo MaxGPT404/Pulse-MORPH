@@ -510,6 +510,39 @@ mod tests {
     }
 
     #[test]
+    fn connect_snapshot_rejects_all_invalid_active_values() {
+        let invalid_snapshots = vec![
+            vec![InputValue::Button { input_id: "BTN_A".into(), pressed: false }],
+            vec![InputValue::Axis { axis_id: "LX".into(), value: 0.0 }],
+            vec![InputValue::Axis { axis_id: "LX".into(), value: f32::NAN }],
+            vec![InputValue::Axis { axis_id: "LX".into(), value: f32::INFINITY }],
+            vec![InputValue::Axis { axis_id: "LX".into(), value: 1.01 }],
+            vec![InputValue::Trigger { trigger_id: "LT".into(), value: 0.0 }],
+            vec![InputValue::Trigger { trigger_id: "LT".into(), value: -0.01 }],
+            vec![InputValue::Trigger { trigger_id: "LT".into(), value: f32::NAN }],
+            vec![InputValue::Button { input_id: " ".into(), pressed: true }],
+            vec![InputValue::Axis { axis_id: "x".repeat(65), value: 0.5 }],
+        ];
+        for values in invalid_snapshots {
+            let mut adapter = FakeInputAdapter::default();
+            assert_eq!(adapter.connect_with_snapshot(device(), Duration::ZERO, values), Err(AdapterError::InvalidSnapshot));
+            assert_eq!(adapter.poll_event(), None);
+            assert_eq!(adapter.queue_diagnostics().unwrap().depth, 0);
+        }
+    }
+
+    #[test]
+    fn connect_snapshot_accepts_the_exact_control_limit() {
+        let mut adapter = FakeInputAdapter::default();
+        let values = (0..128).map(|n| InputValue::Button {
+            input_id: format!("BTN_{n}"), pressed: true,
+        }).collect();
+        adapter.connect_with_snapshot(device(), Duration::from_millis(4), values).unwrap();
+        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceConnected(_))));
+        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceStateSnapshot { values, .. }) if values.len() == 128));
+    }
+
+    #[test]
     fn rejects_invalid_values_and_non_monotonic_timestamps() {
         let mut adapter = FakeInputAdapter::default();
         adapter.connect(device()).unwrap();
