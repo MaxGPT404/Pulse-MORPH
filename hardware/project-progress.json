@@ -36,8 +36,8 @@
       "weight": 20,
       "completion": 30,
       "status": "in_progress",
-      "result": "Есть проверяемые модели MORPH, HAL, ввода, режимов и приложений; Slint + Rust host-прототип. FakeInputAdapter теперь использует bounded FIFO на 256 обычных событий с резервом BackendError, coalescing, overflow recovery, строковыми лимитами и метриками; новые тесты добавлены, CI для последнего изменения ожидает завершения.",
-      "next": "Подтвердить Rust-тесты и release-сборку; затем подключить queue diagnostics к InputRuntime и определить потокобезопасный контракт будущего Linux backend."
+      "result": "Есть проверяемые модели MORPH, HAL, ввода, режимов и приложений; Slint + Rust host-прототип. FakeInputAdapter использует bounded FIFO на 256 обычных событий с резервом BackendError, coalescing, overflow recovery, строковыми лимитами и метриками; InputRuntime получает снимок этих метрик после каждого прохода.",
+      "next": "Подтвердить Rust-тесты и release-сборку; затем определить потокобезопасный контракт будущего Linux backend и связать его с жизненным циклом Slint runtime."
     },
     {
       "id": "electronics",
@@ -76,8 +76,8 @@
       "next": "Собрать и документировать минимально работающую версию MORPH."
     }
   ],
-  "current_milestone": "Ограниченная очередь событий ввода в FakeInputAdapter",
-  "next_milestone": "Подтвердить CI и интегрировать метрики очереди с InputRuntime",
+  "current_milestone": "Ограниченная очередь ввода и интеграция её метрик в InputRuntime",
+  "next_milestone": "Проверить CI и определить потокобезопасную границу будущего Linux backend",
   "blockers": [
     "Не подтверждена точная ревизия Radxa CM5 IO Board и остаётся расхождение в документации 40-pin GPIO.",
     "Не выбран окончательный вычислительный модуль и его SKU.",
@@ -88,14 +88,5 @@
     "Физические испытания засчитываются только после проверки на реальном оборудовании с зафиксированными условиями и результатами.",
     "Процент этапа меняется только при появлении проверяемого результата.",
     "Общий прогресс рассчитывается как сумма completion × weight / 100."
-  ],
-  "software": {
-    "id": "software",
-    "name": "Программная основа",
-    "weight": 20,
-    "completion": 30,
-    "status": "in_progress",
-    "result": "Есть проверяемые модели MORPH, HAL, ввода, режимов и приложений; Slint + Rust host-прототип. FakeInputAdapter теперь использует bounded FIFO на 256 обычных событий с резервом BackendError, coalescing, overflow recovery, строковыми лимитами и метриками; новые тесты добавлены, CI для последнего изменения ожидает завершения.",
-    "next": "Подтвердить Rust-тесты и release-сборку; затем подключить queue diagnostics к InputRuntime и определить потокобезопасный контракт будущего Linux backend."
-  }
+  ]
 }

@@ -2,7 +2,7 @@
 use std::collections::HashSet;
 use crate::action_router::RoutedActionSink;
 use crate::app_session::ApplicationSession;
-use crate::input_adapter::{DeviceId, InputAdapter};
+use crate::input_adapter::{DeviceId, InputAdapter, InputQueueDiagnostics};
 use crate::input_event_dispatcher::{DispatchError, DispatchOutcome, InputEventDispatcher};
 use crate::input_mapping::InputMappingProfile;
 use crate::mode::UiMode;
@@ -11,7 +11,7 @@ pub struct InputRuntimeDiagnostics {
  pub events_processed:u64,pub mapped_inputs:u64,pub unmapped_inputs:u64,pub rejected_events:u64,
  pub device_connections:u64,pub device_disconnects:u64,pub device_errors:u64,pub backend_errors:u64,
  pub backend_recoveries:u64,pub reconnects:u64,pub connected_devices:usize,pub backend_available:bool,
- pub last_error:Option<String>,
+ pub last_error:Option<String>,pub queue:Option<InputQueueDiagnostics>,
 }
 #[derive(Clone,Debug,Default,Eq,PartialEq)]
 pub struct DispatchBatchReport {pub outcomes:Vec<DispatchOutcome>,pub error:Option<DispatchError>,pub queue_empty:bool,pub budget_exhausted:bool}
@@ -33,13 +33,13 @@ impl InputRuntime {
  }
  /// Ограничивает один проход; частичный результат сохраняется при последующей ошибке.
  pub fn dispatch_batch<A:InputAdapter,S:RoutedActionSink>(&mut self,a:&mut A,p:&InputMappingProfile,m:UiMode,app:Option<&ApplicationSession>,sink:&mut S,max:usize)->DispatchBatchReport{
-  let mut r=DispatchBatchReport::default();if max==0{r.budget_exhausted=true;return r;}
+  self.diagnostics.queue=a.queue_diagnostics();let mut r=DispatchBatchReport::default();if max==0{r.budget_exhausted=true;return r;}
   for _ in 0..max{match self.dispatcher.dispatch_next(a,p,m,app,sink){
    Ok(DispatchOutcome::NoEvent)=>{r.queue_empty=true;break;},
    Ok(o)=>{self.record(&o);r.outcomes.push(o);},
    Err(e)=>{self.diagnostics.rejected_events=self.diagnostics.rejected_events.saturating_add(1);self.diagnostics.last_error=Some(format!("{e:?}"));r.error=Some(e);break;}
   }}
-  if !r.queue_empty&&r.error.is_none()&&r.outcomes.len()==max{r.budget_exhausted=true;}r
+  self.diagnostics.queue=a.queue_diagnostics();if !r.queue_empty&&r.error.is_none()&&r.outcomes.len()==max{r.budget_exhausted=true;}r
  }
 }
 #[cfg(test)]
@@ -55,5 +55,6 @@ mod tests{
  #[test]fn bounded_batch_and_empty_queue(){let mut a=FakeInputAdapter::default();a.connect(dev(1)).unwrap();a.input(DeviceId(1),Duration::from_millis(1),InputValue::Button{input_id:"BTN_MENU".into(),pressed:true}).unwrap();let(mut r,mut s)=(InputRuntime::default(),Sink::default());let x=r.dispatch_batch(&mut a,&profile(),UiMode::ConsoleGame,None,&mut s,1);assert_eq!(x.outcomes.len(),1);assert!(x.budget_exhausted&&!x.queue_empty);let y=r.dispatch_batch(&mut a,&profile(),UiMode::ConsoleGame,None,&mut s,8);assert_eq!(y.outcomes.len(),1);assert!(y.queue_empty&&!y.budget_exhausted);assert_eq!(s.0,1);}
  #[test]fn partial_progress_survives_routing_error(){let mut a=Queue(VecDeque::from(vec![AdapterEvent::DeviceConnected(dev(1)),AdapterEvent::Input{device_id:DeviceId(1),timestamp:Duration::from_millis(1),value:InputValue::Axis{axis_id:"STICK_LEFT_X".into(),value:0.5}}]));let(mut r,mut s)=(InputRuntime::default(),Sink::default());let x=r.dispatch_batch(&mut a,&profile(),UiMode::ConsoleGame,None,&mut s,8);assert_eq!(x.outcomes.len(),1);assert_eq!(x.error,Some(DispatchError::Routing(RoutingError::NoForegroundApplication)));assert_eq!(r.diagnostics().events_processed,1);assert_eq!(r.diagnostics().rejected_events,1);assert_eq!(r.diagnostics().connected_devices,1);assert!(!x.queue_empty);}
  #[test]fn backend_diagnostics_track_recovery(){let mut a=FakeInputAdapter::default();a.connect(dev(1)).unwrap();a.fail_backend("backend lost".into()).unwrap();a.recover_backend().unwrap();let(mut r,mut s)=(InputRuntime::default(),Sink::default());let x=r.dispatch_batch(&mut a,&profile(),UiMode::ConsoleGame,None,&mut s,8);assert_eq!(x.outcomes.len(),3);let d=r.diagnostics();assert_eq!((d.backend_errors,d.backend_recoveries,d.connected_devices),(1,1,0));assert!(d.backend_available);assert_eq!(d.last_error.as_deref(),Some("backend lost"));}
+ #[test]fn queue_metrics_are_exposed_through_runtime(){let mut a=FakeInputAdapter::default();a.connect(dev(1)).unwrap();a.input(DeviceId(1),Duration::from_millis(1),InputValue::Axis{axis_id:"STICK_LEFT_X".into(),value:0.2}).unwrap();a.input(DeviceId(1),Duration::from_millis(2),InputValue::Axis{axis_id:"STICK_LEFT_X".into(),value:0.8}).unwrap();let(mut r,mut s)=(InputRuntime::default(),Sink::default());let report=r.dispatch_batch(&mut a,&profile(),UiMode::ConsoleGame,None,&mut s,1);assert_eq!(report.outcomes.len(),1);let q=r.diagnostics().queue.unwrap();assert_eq!(q.depth,1);assert_eq!(q.capacity,256);assert_eq!(q.high_water_mark,2);assert_eq!(q.coalesced_events,1);}
  #[test]fn zero_budget_does_not_consume(){let mut a=FakeInputAdapter::default();a.connect(dev(1)).unwrap();let(mut r,mut s)=(InputRuntime::default(),Sink::default());let x=r.dispatch_batch(&mut a,&profile(),UiMode::ConsoleGame,None,&mut s,0);assert!(x.budget_exhausted&&x.outcomes.is_empty());assert_eq!(r.dispatch_batch(&mut a,&profile(),UiMode::ConsoleGame,None,&mut s,1).outcomes.len(),1);}
 }
