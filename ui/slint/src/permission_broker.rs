@@ -4,6 +4,12 @@
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+const MAX_GRANTS: usize = 1024;
+const MAX_PENDING_APPROVALS: usize = 128;
+const MAX_ARGUMENT_NODES: usize = 1024;
+const MAX_ARGUMENT_DEPTH: usize = 16;
+const MAX_ARGUMENT_TEXT_BYTES: usize = 16 * 1024;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RiskLevel {
     R0,
@@ -62,6 +68,9 @@ pub enum AuthorizationError {
     InvalidPolicy,
     DuplicateTool,
     DuplicateAction,
+    TooManyGrants,
+    TooManyPendingApprovals,
+    ArgumentsTooLarge,
     UnknownTool,
     ToolDisabled,
     UnsupportedToolVersion,
@@ -121,6 +130,9 @@ impl PermissionBroker {
         grant: PermissionGrant,
     ) -> Result<GrantId, AuthorizationError> {
         let policy = self.policy_for(&grant.tool_id)?;
+        if self.grants.len() >= MAX_GRANTS {
+            return Err(AuthorizationError::TooManyGrants);
+        }
         if policy.risk.requires_one_time_approval()
             || grant.subject.trim().is_empty()
             || grant.subject.len() > 128
@@ -154,6 +166,9 @@ impl PermissionBroker {
     ) -> Result<ApprovalTicket, AuthorizationError> {
         let policy = self.policy_for(&call.tool_id)?;
         self.validate_call(policy, &call)?;
+        if self.pending_approvals.len() >= MAX_PENDING_APPROVALS {
+            return Err(AuthorizationError::TooManyPendingApprovals);
+        }
         if !policy.risk.requires_one_time_approval() {
             return Err(AuthorizationError::UnexpectedApproval);
         }
@@ -236,6 +251,9 @@ impl PermissionBroker {
         {
             return Err(AuthorizationError::InvalidGrant);
         }
+        if !arguments_within_limits(&call.arguments) {
+            return Err(AuthorizationError::ArgumentsTooLarge);
+        }
         if call.tool_version != policy.version {
             return Err(AuthorizationError::UnsupportedToolVersion);
         }
@@ -244,6 +262,35 @@ impl PermissionBroker {
         }
         Ok(())
     }
+}
+
+fn arguments_within_limits(value: &Value) -> bool {
+    fn visit(value: &Value, depth: usize, nodes: &mut usize, text_bytes: &mut usize) -> bool {
+        if depth > MAX_ARGUMENT_DEPTH {
+            return false;
+        }
+        *nodes += 1;
+        if *nodes > MAX_ARGUMENT_NODES {
+            return false;
+        }
+        match value {
+            Value::String(value) => {
+                *text_bytes += value.len();
+                *text_bytes <= MAX_ARGUMENT_TEXT_BYTES
+            }
+            Value::Array(values) => values.iter().all(|value| {
+                visit(value, depth + 1, nodes, text_bytes)
+            }),
+            Value::Object(values) => values.iter().all(|(key, value)| {
+                *text_bytes += key.len();
+                *text_bytes <= MAX_ARGUMENT_TEXT_BYTES
+                    && visit(value, depth + 1, nodes, text_bytes)
+            }),
+            _ => true,
+        }
+    }
+
+    visit(value, 0, &mut 0, &mut 0)
 }
 
 #[cfg(test)]
@@ -326,6 +373,17 @@ mod tests {
             expires_at_ms: None,
         };
         assert_eq!(broker.add_grant(invalid), Err(AuthorizationError::InvalidGrant));
+    }
+
+    #[test]
+    fn oversized_argument_payloads_are_rejected() {
+        let mut broker = broker();
+        let mut request = call("notes", "read", "/notes/a");
+        request.arguments = serde_json::json!({"payload": "x".repeat(MAX_ARGUMENT_TEXT_BYTES + 1)});
+        assert_eq!(
+            broker.authorize(&request, 0, None),
+            Err(AuthorizationError::ArgumentsTooLarge)
+        );
     }
 
     #[test]
