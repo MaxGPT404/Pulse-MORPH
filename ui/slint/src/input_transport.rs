@@ -179,7 +179,7 @@ fn bound_message(message: String) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{PublishOutcome, TransportConfigError, spsc_input_queue};
+    use super::{MAX_EVENT_CAPACITY, PublishOutcome, TransportConfigError, spsc_input_queue};
     use crate::input_adapter::{AdapterEvent, DeviceId, InputValue};
     use std::{thread, time::Duration};
 
