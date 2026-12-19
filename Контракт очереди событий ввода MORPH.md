@@ -92,4 +92,4 @@ DeviceConnected → DeviceStateSnapshot → Input...
 - До снимка Input запрещён. Процессор возвращает отдельную ошибку DeviceStateNotSynchronized.
 - Если снимок не удалось атомарно поставить в очередь, backend не выдаёт live-ввод: он завершает сессию или инициирует BackendError.
 
-Статус: контракт зафиксирован; вариант события, проверка processor и доставка snapshot в dispatcher ещё не реализованы.
+Статус: контракт и host-прототип реализованы. FakeInputAdapter, InputEventProcessor и InputEventDispatcher поддерживают DeviceStateSnapshot, включая producer-side и consumer-side валидацию, fail-closed завершение сессии и сброс состояния устройства. Реальный Linux backend и аппаратная проверка остаются следующими этапами.
