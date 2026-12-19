@@ -16,6 +16,8 @@ mod input_event_processor;
 mod input_event_dispatcher;
 #[cfg_attr(not(test), allow(dead_code))]
 mod input_runtime;
+#[cfg_attr(not(test), allow(dead_code))]
+mod permission_broker;
 mod mode;
 
 use action_router::{route_semantic_event, ActionRoutingContext, ActionTarget};
