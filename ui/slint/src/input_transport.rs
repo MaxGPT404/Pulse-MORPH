@@ -113,20 +113,24 @@ impl SpscInputConsumer {
     }
 }
 
+fn bounded_string(value: &str, max_bytes: usize) -> bool {
+    value.len() <= max_bytes && value.capacity() <= max_bytes
+}
+
 fn valid_control_value(value: &crate::input_adapter::InputValue) -> bool {
     match value {
         crate::input_adapter::InputValue::Button { input_id, .. } => {
-            !input_id.trim().is_empty() && input_id.len() <= MAX_CONTROL_ID_BYTES
+            !input_id.trim().is_empty() && bounded_string(input_id, MAX_CONTROL_ID_BYTES)
         }
         crate::input_adapter::InputValue::Axis { axis_id, value } => {
             !axis_id.trim().is_empty()
-                && axis_id.len() <= MAX_CONTROL_ID_BYTES
+                && bounded_string(axis_id, MAX_CONTROL_ID_BYTES)
                 && value.is_finite()
                 && (-1.0..=1.0).contains(value)
         }
         crate::input_adapter::InputValue::Trigger { trigger_id, value } => {
             !trigger_id.trim().is_empty()
-                && trigger_id.len() <= MAX_CONTROL_ID_BYTES
+                && bounded_string(trigger_id, MAX_CONTROL_ID_BYTES)
                 && value.is_finite()
                 && (0.0..=1.0).contains(value)
         }
@@ -136,27 +140,26 @@ fn valid_control_value(value: &crate::input_adapter::InputValue) -> bool {
 fn event_within_payload_limits(event: &AdapterEvent) -> bool {
     match event {
         AdapterEvent::DeviceConnected(device) => {
-            !device.name.trim().is_empty() && device.name.len() <= MAX_DEVICE_NAME_BYTES
+            !device.name.trim().is_empty() && bounded_string(&device.name, MAX_DEVICE_NAME_BYTES)
         }
         AdapterEvent::DeviceStateSnapshot { values, .. } => {
-            values.len() <= 128 && values.iter().all(valid_control_value)
+            values.len() <= 128 && values.capacity() <= 128 && values.iter().all(valid_control_value)
         }
         AdapterEvent::Input { value, .. } => valid_control_value(value),
-        AdapterEvent::DeviceError { message, .. } => message.len() <= MAX_ERROR_MESSAGE_BYTES,
+        AdapterEvent::DeviceError { message, .. } => bounded_string(message, MAX_ERROR_MESSAGE_BYTES),
         AdapterEvent::DeviceDisconnected { .. } => true,
         AdapterEvent::BackendError { .. } | AdapterEvent::BackendRecovered => false,
     }
 }
 
-fn bound_message(mut message: String) -> String {
-    if message.len() > MAX_ERROR_MESSAGE_BYTES {
-        let mut end = MAX_ERROR_MESSAGE_BYTES;
-        while !message.is_char_boundary(end) {
-            end -= 1;
-        }
-        message.truncate(end);
+fn bound_message(message: String) -> String {
+    let mut end = message.len().min(MAX_ERROR_MESSAGE_BYTES);
+    while !message.is_char_boundary(end) {
+        end -= 1;
     }
-    message
+    let mut bounded = String::with_capacity(end);
+    bounded.push_str(&message[..end]);
+    bounded
 }
 
 #[cfg(test)]
@@ -221,6 +224,22 @@ mod tests {
             }),
             PublishOutcome::InvalidEvent
         );
+        let mut oversized_capacity = String::with_capacity(4096);
+        oversized_capacity.push('A');
+        assert_eq!(
+            producer.try_publish(AdapterEvent::Input {
+                device_id: DeviceId(1),
+                timestamp: Duration::ZERO,
+                value: InputValue::Button { input_id: oversized_capacity, pressed: true },
+            }),
+            PublishOutcome::InvalidEvent
+        );
+        let oversized_snapshot = AdapterEvent::DeviceStateSnapshot {
+            device_id: DeviceId(1),
+            timestamp: Duration::ZERO,
+            values: Vec::with_capacity(129),
+        };
+        assert_eq!(producer.try_publish(oversized_snapshot), PublishOutcome::InvalidEvent);
         assert!(consumer.try_pop().is_none());
     }
 
