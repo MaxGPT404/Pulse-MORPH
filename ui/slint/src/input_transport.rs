@@ -6,6 +6,7 @@ use rtrb::{Consumer, Producer, RingBuffer};
 use crate::input_adapter::AdapterEvent;
 
 const EMERGENCY_CAPACITY: usize = 1;
+const MAX_EVENT_CAPACITY: usize = 256;
 const MAX_DEVICE_NAME_BYTES: usize = 128;
 const MAX_CONTROL_ID_BYTES: usize = 64;
 const MAX_ERROR_MESSAGE_BYTES: usize = 256;
@@ -26,6 +27,7 @@ pub enum PublishOutcome {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TransportConfigError {
     ZeroCapacity,
+    CapacityExceedsLimit,
 }
 
 /// Единственный producer. Экземпляр должен принадлежать одному worker thread.
@@ -47,6 +49,9 @@ pub fn spsc_input_queue(
 ) -> Result<(SpscInputProducer, SpscInputConsumer), TransportConfigError> {
     if capacity == 0 {
         return Err(TransportConfigError::ZeroCapacity);
+    }
+    if capacity > MAX_EVENT_CAPACITY {
+        return Err(TransportConfigError::CapacityExceedsLimit);
     }
     let (events_tx, events_rx) = RingBuffer::new(capacity);
     let (emergency_tx, emergency_rx) = RingBuffer::new(EMERGENCY_CAPACITY);
@@ -204,6 +209,10 @@ mod tests {
     #[test]
     fn rejects_zero_capacity() {
         assert_eq!(spsc_input_queue(0).err(), Some(TransportConfigError::ZeroCapacity));
+        assert_eq!(
+            spsc_input_queue(MAX_EVENT_CAPACITY + 1).err(),
+            Some(TransportConfigError::CapacityExceedsLimit)
+        );
     }
 
     #[test]
@@ -313,8 +322,8 @@ mod tests {
 
     #[test]
     fn producer_and_consumer_preserve_fifo_across_threads() {
-        const COUNT: u64 = 20_000;
-        let (mut producer, mut consumer) = spsc_input_queue(COUNT as usize).unwrap();
+        const COUNT: u64 = 200;
+        let (mut producer, mut consumer) = spsc_input_queue(MAX_EVENT_CAPACITY).unwrap();
         let writer = thread::spawn(move || {
             for n in 0..COUNT {
                 assert_eq!(producer.try_publish(event(n)), PublishOutcome::Published);
