@@ -51,8 +51,15 @@ impl InputEventDispatcher {
             return Ok(DispatchOutcome::NoEvent);
         };
 
-        let processed = self.processor.process(&event)
-            .map_err(DispatchError::Processor)?;
+        let processed = match self.processor.process(&event) {
+            Ok(processed) => processed,
+            Err(error) => {
+                if let crate::input_adapter::AdapterEvent::DeviceStateSnapshot { device_id, .. } = &event {
+                    sink.on_device_reset(*device_id);
+                }
+                return Err(DispatchError::Processor(error));
+            }
+        };
 
         match processed {
             None => Ok(DispatchOutcome::NoEvent),
@@ -109,18 +116,35 @@ mod tests {
     const PROFILE: &str = include_str!("../../../hardware/input-mappings/morph-generic-example.json");
 
     #[derive(Default)]
-    struct Sink { system: usize, shell: usize, application: usize, resets: usize }
+    struct Sink { system: usize, shell: usize, application: usize, resets: usize, device_resets: usize }
 
     impl RoutedActionSink for Sink {
         fn on_system_event(&mut self, _: SemanticInputEvent<'_>) { self.system += 1; }
         fn on_shell_event(&mut self, _: SemanticInputEvent<'_>) { self.shell += 1; }
         fn on_application_event(&mut self, _: SemanticInputEvent<'_>) { self.application += 1; }
         fn on_backend_reset(&mut self) { self.resets += 1; }
-        fn on_device_reset(&mut self, _device_id: DeviceId) {}
+        fn on_device_reset(&mut self, _device_id: DeviceId) { self.device_resets += 1; }
     }
+
+    struct SingleEventAdapter(Option<crate::input_adapter::AdapterEvent>);
+    impl InputAdapter for SingleEventAdapter { fn poll_event(&mut self) -> Option<crate::input_adapter::AdapterEvent> { self.0.take() } fn shutdown(&mut self) {} }
 
     fn device() -> DeviceDescriptor {
         DeviceDescriptor { id: DeviceId(1), name: "dispatcher-test".into() }
+    }
+
+    #[test]
+    fn invalid_snapshot_resets_device_consumer_and_retires_session() {
+        let profile = InputMappingProfile::from_json(PROFILE).unwrap();
+        let mut adapter = SingleEventAdapter(Some(crate::input_adapter::AdapterEvent::DeviceConnected(device())));
+        let mut dispatcher = InputEventDispatcher::default();
+        let mut sink = Sink::default();
+        dispatcher.dispatch_next(&mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink).unwrap();
+        let mut invalid = SingleEventAdapter(Some(crate::input_adapter::AdapterEvent::DeviceStateSnapshot { device_id: DeviceId(1), timestamp: Duration::ZERO, values: vec![InputValue::Button { input_id: "BTN_A".into(), pressed: false }] }));
+        assert_eq!(dispatcher.dispatch_next(&mut invalid, &profile, UiMode::ConsoleGame, None, &mut sink), Err(DispatchError::Processor(crate::input_event_processor::InputEventProcessorError::InvalidDeviceStateSnapshot)));
+        assert_eq!(sink.device_resets, 1);
+        let mut late = SingleEventAdapter(Some(crate::input_adapter::AdapterEvent::Input { device_id: DeviceId(1), timestamp: Duration::from_millis(1), value: InputValue::Button { input_id: "BTN_A".into(), pressed: true } }));
+        assert_eq!(dispatcher.dispatch_next(&mut late, &profile, UiMode::ConsoleGame, None, &mut sink), Err(DispatchError::Processor(crate::input_event_processor::InputEventProcessorError::DeviceNotConnected)));
     }
 
     #[test]
