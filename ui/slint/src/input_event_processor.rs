@@ -1,5 +1,4 @@
-use std::collections::{HashMap,HashSet};use std::time::Duration;use crate::input_adapter::{AdapterEvent,DeviceId,InputValue};use crate::input_mapping::NormalizedInputEvent;
-const MAX_SNAPSHOT_CONTROLS:usize=128;
+use std::collections::{HashMap,HashSet};use std::time::Duration;use crate::input_adapter::{AdapterEvent,DeviceId,InputValue,MAX_SNAPSHOT_CONTROLS};use crate::input_mapping::NormalizedInputEvent;
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]pub enum InputEventProcessorError{DeviceAlreadyConnected,DeviceIdAlreadyRetired,DeviceNotConnected,NonMonotonicTimestamp,BackendUnavailable,BackendAlreadyAvailable,DeviceStateNotSynchronized,DeviceStateAlreadySynchronized,InvalidDeviceStateSnapshot}
 #[derive(Clone,Copy,Debug,PartialEq)]pub enum ProcessedInputEvent<'a>{DeviceConnected{device_id:DeviceId},DeviceStateSnapshot{device_id:DeviceId,timestamp:Duration,values:&'a[InputValue]},Input{device_id:DeviceId,timestamp:Duration,event:NormalizedInputEvent<'a>},DeviceDisconnected{device_id:DeviceId,reason:Option<&'a str>},BackendReset{message:&'a str},BackendRecovered}
 pub struct InputEventProcessor{connected:HashSet<DeviceId>,awaiting_snapshot:HashSet<DeviceId>,highest_device_id:Option<DeviceId>,last_timestamp:HashMap<DeviceId,Duration>,backend_available:bool}
