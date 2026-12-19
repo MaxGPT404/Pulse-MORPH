@@ -44,6 +44,7 @@ pub enum AdapterError {
     DeviceAlreadyConnected,
     DeviceIdAlreadyUsed,
     InvalidInput,
+    InvalidSnapshot,
     NonMonotonicTimestamp,
     BackendUnavailable,
     BackendAlreadyAvailable,
@@ -204,6 +205,17 @@ impl Default for FakeInputAdapter {
 
 impl FakeInputAdapter {
     pub fn connect(&mut self, descriptor: DeviceDescriptor) -> Result<(), AdapterError> {
+        self.connect_with_snapshot(descriptor, Duration::ZERO, Vec::new())
+    }
+
+    /// Connect a device and publish its initial active controls before live input.
+    /// Invalid snapshots are rejected before the session or queue is modified.
+    pub fn connect_with_snapshot(
+        &mut self,
+        descriptor: DeviceDescriptor,
+        timestamp: Duration,
+        values: Vec<InputValue>,
+    ) -> Result<(), AdapterError> {
         self.ensure_running()?;
         self.ensure_backend()?;
         if descriptor.name.trim().is_empty() || descriptor.name.len() > MAX_DEVICE_NAME_BYTES {
@@ -215,12 +227,25 @@ impl FakeInputAdapter {
         if self.last_issued_device_id.is_some_and(|last| descriptor.id.0 <= last.0) {
             return Err(AdapterError::DeviceIdAlreadyUsed);
         }
-        self.last_issued_device_id = Some(descriptor.id);
-        self.connected.insert(descriptor.id);
-        self.active_inputs.insert(descriptor.id, HashMap::new());
+        if !valid_snapshot(&values) {
+            return Err(AdapterError::InvalidSnapshot);
+        }
+
         let device_id = descriptor.id;
-        if !self.push_event(AdapterEvent::DeviceConnected(descriptor)) { return Err(AdapterError::QueueOverflow); }
-        if !self.push_event(AdapterEvent::DeviceStateSnapshot { device_id, timestamp: Duration::ZERO, values: Vec::new() }) { return Err(AdapterError::QueueOverflow); }
+        let mut active = HashMap::new();
+        for value in &values {
+            active.insert(input_key(value), value.clone());
+        }
+        self.last_issued_device_id = Some(device_id);
+        self.connected.insert(device_id);
+        self.active_inputs.insert(device_id, active);
+        self.last_timestamp.insert(device_id, timestamp);
+        if !self.push_event(AdapterEvent::DeviceConnected(descriptor)) {
+            return Err(AdapterError::QueueOverflow);
+        }
+        if !self.push_event(AdapterEvent::DeviceStateSnapshot { device_id, timestamp, values }) {
+            return Err(AdapterError::QueueOverflow);
+        }
         Ok(())
     }
 
@@ -390,6 +415,19 @@ fn input_key(value: &InputValue) -> String {
     }
 }
 
+fn valid_snapshot(values: &[InputValue]) -> bool {
+    if values.len() > 128 { return false; }
+    let mut seen = HashSet::new();
+    values.iter().all(|value| {
+        valid_input(value)
+            && match value {
+                InputValue::Button { pressed, .. } => *pressed,
+                InputValue::Axis { value, .. } | InputValue::Trigger { value, .. } => *value != 0.0,
+            }
+            && seen.insert(input_key(value))
+    })
+}
+
 fn valid_input(value: &InputValue) -> bool {
     match value {
         InputValue::Button { input_id, .. } => !input_id.trim().is_empty() && input_id.len() <= MAX_CONTROL_ID_BYTES,
@@ -432,6 +470,43 @@ mod tests {
             DeviceId(7), Duration::from_millis(20),
             InputValue::Button { input_id: "BTN_A".into(), pressed: false },
         ), Err(AdapterError::DeviceNotConnected));
+    }
+
+    #[test]
+    fn connect_snapshot_is_validated_before_session_publication() {
+        let mut adapter = FakeInputAdapter::default();
+        let invalid = vec![InputValue::Button { input_id: "BTN_A".into(), pressed: false }];
+        assert_eq!(adapter.connect_with_snapshot(device(), Duration::ZERO, invalid), Err(AdapterError::InvalidSnapshot));
+        assert_eq!(adapter.poll_event(), None);
+
+        adapter.connect_with_snapshot(
+            device(), Duration::from_millis(10),
+            vec![InputValue::Button { input_id: "BTN_A".into(), pressed: true }],
+        ).unwrap();
+        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceConnected(_))));
+        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceStateSnapshot { timestamp, values, .. })
+            if timestamp == Duration::from_millis(10) && values.len() == 1));
+        assert_eq!(adapter.input(
+            DeviceId(7), Duration::from_millis(9),
+            InputValue::Button { input_id: "BTN_A".into(), pressed: false },
+        ), Err(AdapterError::NonMonotonicTimestamp));
+        adapter.disconnect(DeviceId(7)).unwrap();
+        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::Input { value: InputValue::Button { pressed: false, .. }, .. })));
+    }
+
+    #[test]
+    fn connect_snapshot_rejects_duplicate_and_oversized_controls() {
+        let mut adapter = FakeInputAdapter::default();
+        let duplicate = vec![
+            InputValue::Axis { axis_id: "LX".into(), value: 0.2 },
+            InputValue::Axis { axis_id: "LX".into(), value: 0.4 },
+        ];
+        assert_eq!(adapter.connect_with_snapshot(device(), Duration::ZERO, duplicate), Err(AdapterError::InvalidSnapshot));
+        let oversized = (0..129).map(|n| InputValue::Button {
+            input_id: format!("B{n}"), pressed: true,
+        }).collect();
+        assert_eq!(adapter.connect_with_snapshot(device(), Duration::ZERO, oversized), Err(AdapterError::InvalidSnapshot));
+        assert_eq!(adapter.poll_event(), None);
     }
 
     #[test]
