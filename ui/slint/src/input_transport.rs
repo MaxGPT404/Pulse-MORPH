@@ -31,7 +31,6 @@ pub enum TransportConfigError {
 /// Единственный producer. Экземпляр должен принадлежать одному worker thread.
 pub struct SpscInputProducer {
     events: Producer<AdapterEvent>,
-    emergency: Producer<AdapterEvent>,
     stopped: bool,
     shutdown_requested: Arc<AtomicBool>,
 }
@@ -39,11 +38,10 @@ pub struct SpscInputProducer {
 /// Единственный consumer. Его методы не ожидают появления событий.
 pub struct SpscInputConsumer {
     events: Consumer<AdapterEvent>,
-    emergency: Consumer<AdapterEvent>,
     shutdown_requested: Arc<AtomicBool>,
 }
 
-/// Создаёт две независимые SPSC-очереди: обычную и аварийный слот ёмкостью 1.
+/// Создаёт одну SPSC-очередь с отдельной зарезервированной ячейкой для BackendError.
 pub fn spsc_input_queue(
     capacity: usize,
 ) -> Result<(SpscInputProducer, SpscInputConsumer), TransportConfigError> {
@@ -53,19 +51,17 @@ pub fn spsc_input_queue(
     if capacity > MAX_EVENT_CAPACITY {
         return Err(TransportConfigError::CapacityExceedsLimit);
     }
-    let (events_tx, events_rx) = RingBuffer::new(capacity);
-    let (emergency_tx, emergency_rx) = RingBuffer::new(EMERGENCY_CAPACITY);
+    // Одна физическая очередь сохраняет общий FIFO-порядок обычных событий и ошибки.
+    let (events_tx, events_rx) = RingBuffer::new(capacity + EMERGENCY_CAPACITY);
     let shutdown_requested = Arc::new(AtomicBool::new(false));
     Ok((
         SpscInputProducer {
             events: events_tx,
-            emergency: emergency_tx,
             stopped: false,
             shutdown_requested: Arc::clone(&shutdown_requested),
         },
         SpscInputConsumer {
             events: events_rx,
-            emergency: emergency_rx,
             shutdown_requested,
         },
     ))
@@ -82,6 +78,14 @@ impl SpscInputProducer {
             || !event_within_payload_limits(&event)
         {
             return PublishOutcome::InvalidEvent;
+        }
+        // Последняя ячейка зарезервирована исключительно для BackendError.
+        // Consumer может только освободить место, поэтому slots() > 1
+        // гарантирует возможность обычной публикации.
+        if self.events.slots() <= EMERGENCY_CAPACITY {
+            self.stopped = true;
+            self.publish_emergency_error("input event transport overflow".to_owned());
+            return PublishOutcome::OverflowSignaled;
         }
         match self.events.push(event) {
             Ok(()) => PublishOutcome::Published,
@@ -115,13 +119,12 @@ impl SpscInputProducer {
 
     /// True after the runtime has dropped its consumer endpoints.
     pub fn consumer_abandoned(&self) -> bool {
-        self.events.is_abandoned() && self.emergency.is_abandoned()
+        self.events.is_abandoned()
     }
 
     fn publish_emergency_error(&mut self, message: String) {
-        // Один producer и флаг stopped гарантируют не более одной записи.
-        // Отдельная очередь ёмкостью 1 не зависит от заполненности основной.
-        let result = self.emergency.push(AdapterEvent::BackendError { message });
+        // Последняя ячейка той же очереди заранее зарезервирована для ошибки.
+        let result = self.events.push(AdapterEvent::BackendError { message });
         debug_assert!(result.is_ok(), "аварийный слот SPSC должен быть свободен");
     }
 }
@@ -130,11 +133,11 @@ impl SpscInputConsumer {
     /// Возвращает старейшее обычное событие; BackendError виден только после
     /// опустошения обычной очереди. Пустая очередь означает «пока нет события».
     pub fn try_pop(&mut self) -> Option<AdapterEvent> {
-        self.events.pop().ok().or_else(|| self.emergency.pop().ok())
+        self.events.pop().ok()
     }
 
     pub fn is_empty(&mut self) -> bool {
-        self.events.is_empty() && self.emergency.is_empty()
+        self.events.is_empty()
     }
 
     /// Requests worker shutdown. The worker must still release native handles itself.
@@ -144,7 +147,7 @@ impl SpscInputConsumer {
 
     /// True after the worker has dropped both producer endpoints.
     pub fn producer_abandoned(&self) -> bool {
-        self.events.is_abandoned() && self.emergency.is_abandoned()
+        self.events.is_abandoned()
     }
 }
 
