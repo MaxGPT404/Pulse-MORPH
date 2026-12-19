@@ -13,7 +13,7 @@ mod input_adapter;
 #[cfg_attr(not(test), allow(dead_code))]
 mod input_event_processor;
 #[cfg_attr(not(test), allow(dead_code))]
-mod input_event_dispatcher;
+mod input_event_dispatcher;\n#[cfg_attr(not(test), allow(dead_code))]\nmod input_runtime;
 mod mode;
 
 use action_router::{route_semantic_event, ActionRoutingContext, ActionTarget};
