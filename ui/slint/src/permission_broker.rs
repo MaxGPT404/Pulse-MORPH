@@ -166,11 +166,11 @@ impl PermissionBroker {
     ) -> Result<ApprovalTicket, AuthorizationError> {
         let policy = self.policy_for(&call.tool_id)?;
         self.validate_call(policy, &call)?;
-        if self.pending_approvals.len() >= MAX_PENDING_APPROVALS {
-            return Err(AuthorizationError::TooManyPendingApprovals);
-        }
         if !policy.risk.requires_one_time_approval() {
             return Err(AuthorizationError::UnexpectedApproval);
+        }
+        if self.pending_approvals.len() >= MAX_PENDING_APPROVALS {
+            return Err(AuthorizationError::TooManyPendingApprovals);
         }
         if policy.risk == RiskLevel::R3
             && call.recovery_checkpoint.as_deref().is_none_or(str::is_empty)
@@ -290,7 +290,9 @@ fn arguments_within_limits(value: &Value) -> bool {
         }
     }
 
-    visit(value, 0, &mut 0, &mut 0)
+    let mut nodes = 0;
+    let mut text_bytes = 0;
+    visit(value, 0, &mut nodes, &mut text_bytes)
 }
 
 #[cfg(test)]
@@ -344,10 +346,10 @@ mod tests {
             risk: RiskLevel::R1,
             enabled: true,
         };
-        assert_eq!(
+        assert!(matches!(
             PermissionBroker::new(vec![duplicate]),
             Err(AuthorizationError::DuplicateAction)
-        );
+        ));
 
         let malformed = ToolPolicy {
             tool_id: " notes".into(),
@@ -356,10 +358,10 @@ mod tests {
             risk: RiskLevel::R1,
             enabled: true,
         };
-        assert_eq!(
+        assert!(matches!(
             PermissionBroker::new(vec![malformed]),
             Err(AuthorizationError::InvalidPolicy)
-        );
+        ));
     }
 
     #[test]
