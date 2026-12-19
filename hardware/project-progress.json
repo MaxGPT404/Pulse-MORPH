@@ -76,7 +76,7 @@
       "next": "Собрать и документировать минимально работающую версию MORPH."
     }
   ],
-  "current_milestone": "Реализовать и проверить протокол DeviceStateSnapshot в Rust input pipeline",
+  "current_milestone": "Протокол DeviceStateSnapshot реализован в Rust input pipeline",
   "next_milestone": "Проверить восстановление удерживаемой кнопки и спроектировать потокобезопасный Linux backend worker/consumer",
   "blockers": [
     "Не подтверждена точная ревизия Radxa CM5 IO Board и остаётся расхождение в документации 40-pin GPIO.",
