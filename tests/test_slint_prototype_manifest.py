@@ -76,9 +76,9 @@ class SlintPrototypeManifestTests(unittest.TestCase):
         adapter = (PROJECT / "src" / "input_adapter.rs").read_text(encoding="utf-8")
         self.assertIn("active_inputs", adapter)
         self.assertIn("disconnect_synthesizes_release_and_zero_events_before_device_removal", adapter)
-        self.assertIn("issued_device_ids", adapter)
+        self.assertIn("last_issued_device_id", adapter)
         self.assertIn("DeviceIdAlreadyUsed", adapter)
-        self.assertIn("Opaque identifier for one connection session", adapter)
+        self.assertIn("Monotonically increasing identifier for one connection session", adapter)
         self.assertIn("reconnect_requires_a_new_device_id_for_the_new_session", adapter)
         self.assertIn("InputValue::Button { input_id, pressed: false }", adapter)
         self.assertIn("InputValue::Axis { axis_id, value: 0.0 }", adapter)
@@ -93,11 +93,15 @@ class SlintPrototypeManifestTests(unittest.TestCase):
 
     def test_input_event_processor_rejects_duplicate_backend_failure_and_late_lifecycle_events(self):
         processor = (PROJECT / "src" / "input_event_processor.rs").read_text(encoding="utf-8")
-        self.assertIn("if !self.backend_available { return Err(InputEventProcessorError::BackendUnavailable); }", processor)
-        self.assertIn("backend_failure_is_terminal_until_recovery_and_rejects_late_lifecycle_events", processor)
-        self.assertIn("previous_session_events_are_rejected_after_reconnect_with_new_device_id", processor)
+        self.assertIn("if !self.backend_available", processor)
+        self.assertIn("BackendUnavailable", processor)
+        self.assertIn("backend_reset_cancels_pending_snapshot_until_fresh_session", processor)
+        self.assertIn("disconnect_and_device_error_cancel_pending_snapshot", processor)
+        self.assertIn("highest_device_id", processor)
+        self.assertIn("invalidate_device", processor)
         self.assertIn("DeviceIdAlreadyRetired", processor)
-        self.assertIn("retired.extend(self.connected.drain())", processor)
+        self.assertNotIn("retired: HashSet", processor)
+        self.assertNotIn("retired.extend", processor)
 
     def test_input_event_dispatcher_connects_adapter_processor_mapping_and_router(self):
         dispatcher = (PROJECT / "src" / "input_event_dispatcher.rs").read_text(encoding="utf-8")
