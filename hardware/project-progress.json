@@ -36,8 +36,8 @@
       "weight": 20,
       "completion": 30,
       "status": "in_progress",
-      "result": "Есть проверяемые модели MORPH, HAL, ввода, режимов и приложений; Slint + Rust host-прототип. FakeInputAdapter использует bounded FIFO на 256 обычных событий с резервом BackendError, coalescing, overflow recovery, строковыми лимитами и метриками; InputRuntime получает снимок этих метрик после каждого прохода. Добавлен интеграционный тест полного пути overflow → BackendError → InputRuntimeDiagnostics, включая очистку устройств и сохранение счётчиков после опустошения очереди. Для предотвращения накопления служебной памяти DeviceId теперь монотонно возрастают; вместо бессрочных HashSet завершённых сессий хранится один highest_device_id, а временные отметки очищаются при завершении сессии и отказе backend.",
-      "next": "Подтвердить CI для интеграционного теста overflow и монотонных DeviceId; затем спроектировать потокобезопасную границу backend worker/consumer."
+      "result": "Есть проверяемые модели MORPH, HAL, ввода, режимов и приложений; Slint + Rust host-прототип. FakeInputAdapter использует bounded FIFO на 256 обычных событий с резервом BackendError, coalescing, overflow recovery, строковыми лимитами и метриками; InputRuntime получает снимок этих метрик после каждого прохода. Интеграционный тест проверяет путь overflow → BackendError → InputRuntimeDiagnostics, включая очистку устройств и сохранение счётчиков. Жизненный цикл DeviceId использует монотонную скалярную границу без накопления HashSet завершённых сессий. Протокол DeviceStateSnapshot реализован в AdapterEvent, ограниченной очереди, InputEventProcessor и InputEventDispatcher; live-ввод блокируется до синхронизации, ошибки snapshot сбрасывают состояние устройства. Host-тесты и release-сборка Rust-прототипа прошли в main run 50475842046.",
+      "next": "Проверить восстановление при удерживаемой физической кнопке во время BackendError; затем спроектировать потокобезопасную границу реального backend worker/consumer и producer-side snapshot queue."
     },
     {
       "id": "electronics",
@@ -76,8 +76,8 @@
       "next": "Собрать и документировать минимально работающую версию MORPH."
     }
   ],
-  "current_milestone": "Ограниченная очередь ввода, runtime diagnostics и ограниченная память жизненного цикла устройств",
-  "next_milestone": "Подтвердить CI и определить потокобезопасную границу backend worker/consumer",
+  "current_milestone": "Реализовать и проверить протокол DeviceStateSnapshot в Rust input pipeline",
+  "next_milestone": "Проверить восстановление удерживаемой кнопки и спроектировать потокобезопасный Linux backend worker/consumer",
   "blockers": [
     "Не подтверждена точная ревизия Radxa CM5 IO Board и остаётся расхождение в документации 40-pin GPIO.",
     "Не выбран окончательный вычислительный модуль и его SKU.",
