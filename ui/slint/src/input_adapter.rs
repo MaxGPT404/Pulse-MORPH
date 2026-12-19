@@ -66,6 +66,14 @@ impl AdapterEvent {
 }
 
 /// Common lifecycle expected from a concrete OS-specific input backend.
+///
+/// Queue contract: `poll_event` is non-blocking and removes at most the oldest
+/// available event. `None` means only that the queue is empty at this instant;
+/// it does not mean that the backend disconnected or shut down. Implementations
+/// preserve per-device order and lifecycle barriers. Queue capacity, overflow
+/// handling and analog coalescing follow "Контракт очереди событий ввода MORPH.md".
+/// The adapter has one logical consumer; backend worker threads must transfer
+/// ownership through a synchronized queue and must never call runtime sinks.
 pub trait InputAdapter {
     fn poll_event(&mut self) -> Option<AdapterEvent>;
     fn shutdown(&mut self);
@@ -439,6 +447,30 @@ mod tests {
         assert_eq!(adapter.connect(device()), Err(AdapterError::DeviceIdAlreadyUsed));
         adapter.connect(DeviceDescriptor { id: DeviceId(8), name: "test-controller".into() }).unwrap();
         assert_eq!(adapter.poll_event(), Some(AdapterEvent::DeviceConnected(DeviceDescriptor { id: DeviceId(8), name: "test-controller".into() })));
+    }
+
+    #[test]
+    fn poll_event_is_fifo_and_none_only_reports_an_empty_queue() {
+        let mut adapter = FakeInputAdapter::default();
+        adapter.connect(device()).unwrap();
+        adapter.input(
+            DeviceId(7), Duration::from_millis(1),
+            InputValue::Button { input_id: "BTN_A".into(), pressed: true },
+        ).unwrap();
+        adapter.input(
+            DeviceId(7), Duration::from_millis(2),
+            InputValue::Button { input_id: "BTN_A".into(), pressed: false },
+        ).unwrap();
+
+        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceConnected(_))));
+        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::Input { timestamp, value: InputValue::Button { pressed: true, .. }, .. }) if timestamp == Duration::from_millis(1)));
+        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::Input { timestamp, value: InputValue::Button { pressed: false, .. }, .. }) if timestamp == Duration::from_millis(2)));
+        assert_eq!(adapter.poll_event(), None);
+        adapter.input(
+            DeviceId(7), Duration::from_millis(3),
+            InputValue::Button { input_id: "BTN_A".into(), pressed: true },
+        ).unwrap();
+        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::Input { timestamp, .. }) if timestamp == Duration::from_millis(3)));
     }
 
     #[test]
