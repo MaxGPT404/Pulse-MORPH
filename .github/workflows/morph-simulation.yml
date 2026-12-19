@@ -9,11 +9,6 @@ name: MORPH Simulation
       - "wokwi/**"
       - ".github/workflows/morph-simulation.yml"
 
-# Отменяем устаревшие прогоны той же ветки, чтобы не занимать runner без пользы.
-concurrency:
-  group: morph-simulation-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
 
