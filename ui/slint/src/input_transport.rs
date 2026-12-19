@@ -14,7 +14,7 @@ const MAX_EVENT_CAPACITY: usize = 256;
 pub enum PublishOutcome {
     Published,
     /// Обычная очередь была заполнена; producer остановлен, BackendError помещён
-    /// в отдельный аварийный слот после всех уже опубликованных событий.
+    /// в зарезервированную ячейку той же FIFO-очереди.
     OverflowSignaled,
     /// После терминальной ошибки обычная публикация запрещена.
     AlreadyStopped,
@@ -112,12 +112,12 @@ impl SpscInputProducer {
         self.stopped
     }
 
-    /// True after the consumer requests a graceful worker shutdown.
+    /// Возвращает true после запроса consumer на штатную остановку worker.
     pub fn shutdown_requested(&self) -> bool {
         self.shutdown_requested.load(Ordering::Acquire)
     }
 
-    /// True after the runtime has dropped its consumer endpoints.
+    /// Возвращает true после закрытия consumer endpoint со стороны runtime.
     pub fn consumer_abandoned(&self) -> bool {
         self.events.is_abandoned()
     }
@@ -140,12 +140,12 @@ impl SpscInputConsumer {
         self.events.is_empty()
     }
 
-    /// Requests worker shutdown. The worker must still release native handles itself.
+    /// Запрашивает остановку worker; native handles освобождает сам worker.
     pub fn request_shutdown(&self) {
         self.shutdown_requested.store(true, Ordering::Release);
     }
 
-    /// True after the worker has dropped both producer endpoints.
+    /// Возвращает true после закрытия producer endpoint со стороны worker.
     pub fn producer_abandoned(&self) -> bool {
         self.events.is_abandoned()
     }
