@@ -6,6 +6,8 @@ use rtrb::{Consumer, Producer, RingBuffer};
 use crate::input_adapter::AdapterEvent;
 
 const EMERGENCY_CAPACITY: usize = 1;
+const MAX_DEVICE_NAME_BYTES: usize = 128;
+const MAX_CONTROL_ID_BYTES: usize = 64;
 const MAX_ERROR_MESSAGE_BYTES: usize = 256;
 
 /// Результат неблокирующей публикации обычного события.
@@ -17,6 +19,7 @@ pub enum PublishOutcome {
     OverflowSignaled,
     /// После терминальной ошибки обычная публикация запрещена.
     AlreadyStopped,
+    InvalidEvent,
 }
 
 /// Ошибка конфигурации транспорта.
@@ -59,6 +62,11 @@ impl SpscInputProducer {
     pub fn try_publish(&mut self, event: AdapterEvent) -> PublishOutcome {
         if self.stopped {
             return PublishOutcome::AlreadyStopped;
+        }
+        if matches!(event, AdapterEvent::BackendError { .. } | AdapterEvent::BackendRecovered)
+            || !event_within_payload_limits(&event)
+        {
+            return PublishOutcome::InvalidEvent;
         }
         match self.events.push(event) {
             Ok(()) => PublishOutcome::Published,
@@ -105,6 +113,24 @@ impl SpscInputConsumer {
     }
 }
 
+fn event_within_payload_limits(event: &AdapterEvent) -> bool {
+    let control_id_is_bounded = |value: &crate::input_adapter::InputValue| match value {
+        crate::input_adapter::InputValue::Button { input_id, .. } => input_id.len() <= MAX_CONTROL_ID_BYTES,
+        crate::input_adapter::InputValue::Axis { axis_id, .. } => axis_id.len() <= MAX_CONTROL_ID_BYTES,
+        crate::input_adapter::InputValue::Trigger { trigger_id, .. } => trigger_id.len() <= MAX_CONTROL_ID_BYTES,
+    };
+    match event {
+        AdapterEvent::DeviceConnected(device) => device.name.len() <= MAX_DEVICE_NAME_BYTES,
+        AdapterEvent::DeviceStateSnapshot { values, .. } => {
+            values.len() <= 128 && values.iter().all(control_id_is_bounded)
+        }
+        AdapterEvent::Input { value, .. } => control_id_is_bounded(value),
+        AdapterEvent::DeviceError { message, .. } => message.len() <= MAX_ERROR_MESSAGE_BYTES,
+        AdapterEvent::DeviceDisconnected { .. } => true,
+        AdapterEvent::BackendError { .. } | AdapterEvent::BackendRecovered => false,
+    }
+}
+
 fn bound_message(mut message: String) -> String {
     if message.len() > MAX_ERROR_MESSAGE_BYTES {
         let mut end = MAX_ERROR_MESSAGE_BYTES;
@@ -143,6 +169,21 @@ mod tests {
     }
 
     #[test]
+    fn rejects_terminal_events_and_unbounded_payloads_on_normal_lane() {
+        let (mut producer, mut consumer) = spsc_input_queue(4).unwrap();
+        assert_eq!(
+            producer.try_publish(AdapterEvent::BackendError { message: "wrong lane".into() }),
+            PublishOutcome::InvalidEvent
+        );
+        assert_eq!(producer.try_publish(AdapterEvent::BackendRecovered), PublishOutcome::InvalidEvent);
+        let oversized = AdapterEvent::DeviceConnected(crate::input_adapter::DeviceDescriptor {
+            id: DeviceId(1), name: "x".repeat(129),
+        });
+        assert_eq!(producer.try_publish(oversized), PublishOutcome::InvalidEvent);
+        assert!(consumer.try_pop().is_none());
+    }
+
+    #[test]
     fn overflow_is_reported_after_all_previously_published_events() {
         let (mut producer, mut consumer) = spsc_input_queue(2).unwrap();
         assert_eq!(producer.try_publish(event(1)), PublishOutcome::Published);
@@ -172,6 +213,19 @@ mod tests {
             Some(AdapterEvent::BackendError { message }) if message == "backend disconnected"
         ));
         assert!(consumer.try_pop().is_none());
+    }
+
+    #[test]
+    fn terminal_error_message_is_bounded_without_breaking_utf8() {
+        let (mut producer, mut consumer) = spsc_input_queue(2).unwrap();
+        assert!(producer.fail_backend("я".repeat(200)));
+        match consumer.try_pop().unwrap() {
+            AdapterEvent::BackendError { message } => {
+                assert!(message.len() <= 256);
+                assert!(message.is_char_boundary(message.len()));
+            }
+            other => panic!("ожидался BackendError, получено {other:?}"),
+        }
     }
 
     #[test]
