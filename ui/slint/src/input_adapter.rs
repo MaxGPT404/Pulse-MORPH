@@ -47,6 +47,7 @@ pub enum AdapterError {
     BackendUnavailable,
     BackendAlreadyAvailable,
     QueueOverflow,
+    InvalidDescriptor,
 }
 
 /// Borrow an adapter input as a normalized event without copying its source identifier.
@@ -92,6 +93,9 @@ pub struct InputQueueDiagnostics {
 }
 
 const INPUT_QUEUE_CAPACITY: usize = 256;
+const MAX_DEVICE_NAME_BYTES: usize = 128;
+const MAX_CONTROL_ID_BYTES: usize = 64;
+const MAX_ERROR_MESSAGE_BYTES: usize = 256;
 
 #[derive(Default)]
 struct BoundedEventQueue {
@@ -200,6 +204,9 @@ impl FakeInputAdapter {
     pub fn connect(&mut self, descriptor: DeviceDescriptor) -> Result<(), AdapterError> {
         self.ensure_running()?;
         self.ensure_backend()?;
+        if descriptor.name.trim().is_empty() || descriptor.name.len() > MAX_DEVICE_NAME_BYTES {
+            return Err(AdapterError::InvalidDescriptor);
+        }
         if self.connected.contains(&descriptor.id) {
             return Err(AdapterError::DeviceAlreadyConnected);
         }
@@ -279,7 +286,7 @@ impl FakeInputAdapter {
                 self.push_event(AdapterEvent::Input { device_id, timestamp, value: released });
             }
         }
-        self.push_event(AdapterEvent::DeviceError { device_id, message });
+        self.push_event(AdapterEvent::DeviceError { device_id, message: bounded_message(message) });
         Ok(())
     }
 
@@ -316,7 +323,7 @@ impl FakeInputAdapter {
         }
         self.connected.clear();
         self.backend_available = false;
-        self.push_event(AdapterEvent::BackendError { message });
+        self.push_event(AdapterEvent::BackendError { message: bounded_message(message) });
         Ok(())
     }
 
@@ -351,6 +358,13 @@ impl InputAdapter for FakeInputAdapter {
     }
 }
 
+fn bounded_message(message: String) -> String {
+    if message.len() <= MAX_ERROR_MESSAGE_BYTES { return message; }
+    let mut end = MAX_ERROR_MESSAGE_BYTES;
+    while !message.is_char_boundary(end) { end -= 1; }
+    message[..end].to_owned()
+}
+
 fn input_key(value: &InputValue) -> String {
     match value {
         InputValue::Button { input_id, .. } => format!("button:{input_id}"),
@@ -361,12 +375,12 @@ fn input_key(value: &InputValue) -> String {
 
 fn valid_input(value: &InputValue) -> bool {
     match value {
-        InputValue::Button { input_id, .. } => !input_id.trim().is_empty(),
+        InputValue::Button { input_id, .. } => !input_id.trim().is_empty() && input_id.len() <= MAX_CONTROL_ID_BYTES,
         InputValue::Axis { axis_id, value } => {
-            !axis_id.trim().is_empty() && value.is_finite() && (-1.0..=1.0).contains(value)
+            !axis_id.trim().is_empty() && axis_id.len() <= MAX_CONTROL_ID_BYTES && value.is_finite() && (-1.0..=1.0).contains(value)
         }
         InputValue::Trigger { trigger_id, value } => {
-            !trigger_id.trim().is_empty() && value.is_finite() && (0.0..=1.0).contains(value)
+            !trigger_id.trim().is_empty() && trigger_id.len() <= MAX_CONTROL_ID_BYTES && value.is_finite() && (0.0..=1.0).contains(value)
         }
     }
 }
@@ -638,6 +652,29 @@ mod tests {
         assert_eq!(adapter.poll_event(), Some(AdapterEvent::BackendRecovered));
         adapter.connect(DeviceDescriptor { id: DeviceId(8), name: "fresh-controller".into() }).unwrap();
         assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceConnected(_))));
+    }
+
+
+    #[test]
+    fn rejects_unbounded_metadata_and_control_identifiers() {
+        let mut adapter = FakeInputAdapter::default();
+        let long_name = "n".repeat(super::MAX_DEVICE_NAME_BYTES + 1);
+        assert_eq!(
+            adapter.connect(DeviceDescriptor { id: DeviceId(9), name: long_name }),
+            Err(AdapterError::InvalidDescriptor),
+        );
+        adapter.connect(device()).unwrap();
+        assert_eq!(
+            adapter.input(
+                DeviceId(7),
+                Duration::from_millis(1),
+                InputValue::Button { input_id: "x".repeat(super::MAX_CONTROL_ID_BYTES + 1), pressed: true },
+            ),
+            Err(AdapterError::InvalidInput),
+        );
+        adapter.fail_device(DeviceId(7), "e".repeat(super::MAX_ERROR_MESSAGE_BYTES + 20)).unwrap();
+        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceConnected(_))));
+        assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceError { message, .. }) if message.len() == super::MAX_ERROR_MESSAGE_BYTES));
     }
 
     #[test]
