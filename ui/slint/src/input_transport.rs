@@ -3,13 +3,10 @@
 //! Это изолированный host-прототип транспорта. Он не создаёт worker thread,
 //! не выбирает Linux API и пока не реализует handshake восстановления.
 use rtrb::{Consumer, Producer, RingBuffer};
-use crate::input_adapter::AdapterEvent;
+use crate::input_adapter::{AdapterEvent, MAX_CONTROL_ID_BYTES, MAX_DEVICE_NAME_BYTES, MAX_ERROR_MESSAGE_BYTES, MAX_SNAPSHOT_CONTROLS};
 
 const EMERGENCY_CAPACITY: usize = 1;
 const MAX_EVENT_CAPACITY: usize = 256;
-const MAX_DEVICE_NAME_BYTES: usize = 128;
-const MAX_CONTROL_ID_BYTES: usize = 64;
-const MAX_ERROR_MESSAGE_BYTES: usize = 256;
 
 /// Результат неблокирующей публикации обычного события.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -158,7 +155,7 @@ fn event_within_payload_limits(event: &AdapterEvent) -> bool {
             !device.name.trim().is_empty() && bounded_string(&device.name, MAX_DEVICE_NAME_BYTES)
         }
         AdapterEvent::DeviceStateSnapshot { values, .. } => {
-            values.len() <= 128 && values.capacity() <= 128 && values.iter().all(valid_control_value)
+            values.len() <= MAX_SNAPSHOT_CONTROLS && values.capacity() <= MAX_SNAPSHOT_CONTROLS && values.iter().all(valid_control_value)
         }
         AdapterEvent::Input { value, .. } => valid_control_value(value),
         AdapterEvent::DeviceError { message, .. } => bounded_string(message, MAX_ERROR_MESSAGE_BYTES),
