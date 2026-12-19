@@ -3,7 +3,7 @@
 //! Это изолированный host-прототип транспорта. Он не создаёт worker thread,
 //! не выбирает Linux API и пока не реализует handshake восстановления.
 use rtrb::{Consumer, Producer, RingBuffer};
-use crate::input_adapter::{AdapterEvent, DeviceId};
+use crate::input_adapter::AdapterEvent;
 
 const EMERGENCY_CAPACITY: usize = 1;
 const MAX_ERROR_MESSAGE_BYTES: usize = 256;
