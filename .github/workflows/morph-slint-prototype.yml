@@ -10,11 +10,6 @@ name: MORPH Slint Host Prototype
       - "ui/slint/**"
       - ".github/workflows/morph-slint-prototype.yml"
 
-# Не тратим ресурсы на устаревшие проверки той же ветки.
-concurrency:
-  group: slint-host-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
 
