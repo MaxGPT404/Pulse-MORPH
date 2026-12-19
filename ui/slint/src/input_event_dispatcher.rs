@@ -70,8 +70,8 @@ impl InputEventDispatcher {
                 let mut routed = Vec::new();
                 for value in values {
                     let normalized = match value { crate::input_adapter::InputValue::Button { input_id, pressed } => crate::input_mapping::NormalizedInputEvent::Button { input_id, pressed: *pressed }, crate::input_adapter::InputValue::Axis { axis_id, value } => crate::input_mapping::NormalizedInputEvent::Axis { axis_id, value: *value }, crate::input_adapter::InputValue::Trigger { trigger_id, value } => crate::input_mapping::NormalizedInputEvent::Trigger { trigger_id, value: *value } };
-                    let semantic = match profile.map_event(mode, normalized) { Ok(Some(v)) => v, Ok(None) => continue, Err(e) => { sink.on_device_reset(device_id); return Err(DispatchError::Mapping(e)); } };
-                    match route_semantic_event(ActionRoutingContext { mode, foreground_application }, semantic) { Ok(v) => routed.push(v), Err(e) => { sink.on_device_reset(device_id); return Err(DispatchError::Routing(e)); } }
+                    let semantic = match profile.map_event(mode, normalized) { Ok(Some(v)) => v, Ok(None) => continue, Err(e) => { self.processor.invalidate_device(device_id); sink.on_device_reset(device_id); return Err(DispatchError::Mapping(e)); } };
+                    match route_semantic_event(ActionRoutingContext { mode, foreground_application }, semantic) { Ok(v) => routed.push(v), Err(e) => { self.processor.invalidate_device(device_id); sink.on_device_reset(device_id); return Err(DispatchError::Routing(e)); } }
                 }
                 sink.on_device_reset(device_id); let applied_controls = routed.len(); for event in routed { dispatch_routed_event(sink, event); }
                 Ok(DispatchOutcome::DeviceStateSynchronized { device_id, applied_controls })
@@ -145,6 +145,36 @@ mod tests {
         assert_eq!(sink.device_resets, 1);
         let mut late = SingleEventAdapter(Some(crate::input_adapter::AdapterEvent::Input { device_id: DeviceId(1), timestamp: Duration::from_millis(1), value: InputValue::Button { input_id: "BTN_A".into(), pressed: true } }));
         assert_eq!(dispatcher.dispatch_next(&mut late, &profile, UiMode::ConsoleGame, None, &mut sink), Err(DispatchError::Processor(crate::input_event_processor::InputEventProcessorError::DeviceNotConnected)));
+    }
+
+    #[test]
+    fn failed_snapshot_routing_retires_device_before_later_live_input() {
+        let profile = InputMappingProfile::from_json(PROFILE).unwrap();
+        let mut dispatcher = InputEventDispatcher::default();
+        let mut sink = Sink::default();
+        let mut connected = SingleEventAdapter(Some(crate::input_adapter::AdapterEvent::DeviceConnected(device())));
+        dispatcher.dispatch_next(&mut connected, &profile, UiMode::ConsoleGame, None, &mut sink).unwrap();
+
+        let mut snapshot = SingleEventAdapter(Some(crate::input_adapter::AdapterEvent::DeviceStateSnapshot {
+            device_id: DeviceId(1),
+            timestamp: Duration::ZERO,
+            values: vec![InputValue::Axis { axis_id: "STICK_LEFT_X".into(), value: 0.5 }],
+        }));
+        assert_eq!(
+            dispatcher.dispatch_next(&mut snapshot, &profile, UiMode::ConsoleGame, None, &mut sink),
+            Err(DispatchError::Routing(crate::action_router::RoutingError::ForegroundApplicationRequired)),
+        );
+        assert_eq!(sink.device_resets, 1);
+
+        let mut late = SingleEventAdapter(Some(crate::input_adapter::AdapterEvent::Input {
+            device_id: DeviceId(1),
+            timestamp: Duration::from_millis(1),
+            value: InputValue::Axis { axis_id: "STICK_LEFT_X".into(), value: 0.6 },
+        }));
+        assert_eq!(
+            dispatcher.dispatch_next(&mut late, &profile, UiMode::ConsoleGame, None, &mut sink),
+            Err(DispatchError::Processor(crate::input_event_processor::InputEventProcessorError::DeviceNotConnected)),
+        );
     }
 
     #[test]
