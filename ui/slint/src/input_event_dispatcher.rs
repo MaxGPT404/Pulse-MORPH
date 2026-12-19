@@ -218,6 +218,49 @@ mod tests {
     }
 
     #[test]
+    fn reconnect_snapshot_restores_control_held_during_backend_failure() {
+        let profile = InputMappingProfile::from_json(PROFILE).unwrap();
+        let mut adapter = FakeInputAdapter::default();
+        adapter.connect(DeviceDescriptor { id: DeviceId(1), name: "test-controller".into() }).unwrap();
+        adapter.input(
+            DeviceId(1),
+            Duration::from_millis(1),
+            InputValue::Button { input_id: "BTN_MENU".into(), pressed: true },
+        ).unwrap();
+
+        adapter.fail_backend("temporary backend failure".into()).unwrap();
+        adapter.recover_backend().unwrap();
+        adapter.connect_with_snapshot(
+            DeviceDescriptor { id: DeviceId(2), name: "test-controller".into() },
+            Duration::ZERO,
+            vec![InputValue::Button { input_id: "BTN_MENU".into(), pressed: true }],
+        ).unwrap();
+
+        let mut dispatcher = InputEventDispatcher::default();
+        let mut sink = Sink::default();
+        let mut outcomes = Vec::new();
+        for _ in 0..16 {
+            let outcome = dispatcher.dispatch_next(
+                &mut adapter, &profile, UiMode::ConsoleGame, None, &mut sink,
+            ).unwrap();
+            if outcome == DispatchOutcome::NoEvent { break; }
+            outcomes.push(outcome);
+        }
+
+        assert!(outcomes.contains(&DispatchOutcome::BackendReset {
+            message: "temporary backend failure".into(),
+        }));
+        assert!(outcomes.contains(&DispatchOutcome::BackendRecovered));
+        assert!(outcomes.contains(&DispatchOutcome::DeviceStateSynchronized {
+            device_id: DeviceId(2),
+            applied_controls: 1,
+        }));
+        assert_eq!(sink.system, 3, "initial press, fail-safe release, and snapshot press must all be routed");
+        assert_eq!(sink.resets, 1);
+        assert_eq!(sink.device_resets, 2);
+    }
+
+    #[test]
     fn backend_failure_requires_recovery_before_dispatch_continues() {
         let profile = InputMappingProfile::from_json(PROFILE).unwrap();
         let mut adapter = FakeInputAdapter::default();
