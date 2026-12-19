@@ -3,6 +3,7 @@
 //! Это изолированный host-прототип транспорта. Он не создаёт worker thread,
 //! не выбирает Linux API и пока не реализует handshake восстановления.
 use rtrb::{Consumer, Producer, RingBuffer};
+use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 use crate::input_adapter::{AdapterEvent, MAX_CONTROL_ID_BYTES, MAX_DEVICE_NAME_BYTES, MAX_ERROR_MESSAGE_BYTES, MAX_SNAPSHOT_CONTROLS};
 
 const EMERGENCY_CAPACITY: usize = 1;
@@ -32,12 +33,14 @@ pub struct SpscInputProducer {
     events: Producer<AdapterEvent>,
     emergency: Producer<AdapterEvent>,
     stopped: bool,
+    shutdown_requested: Arc<AtomicBool>,
 }
 
 /// Единственный consumer. Его методы не ожидают появления событий.
 pub struct SpscInputConsumer {
     events: Consumer<AdapterEvent>,
     emergency: Consumer<AdapterEvent>,
+    shutdown_requested: Arc<AtomicBool>,
 }
 
 /// Создаёт две независимые SPSC-очереди: обычную и аварийный слот ёмкостью 1.
@@ -52,9 +55,19 @@ pub fn spsc_input_queue(
     }
     let (events_tx, events_rx) = RingBuffer::new(capacity);
     let (emergency_tx, emergency_rx) = RingBuffer::new(EMERGENCY_CAPACITY);
+    let shutdown_requested = Arc::new(AtomicBool::new(false));
     Ok((
-        SpscInputProducer { events: events_tx, emergency: emergency_tx, stopped: false },
-        SpscInputConsumer { events: events_rx, emergency: emergency_rx },
+        SpscInputProducer {
+            events: events_tx,
+            emergency: emergency_tx,
+            stopped: false,
+            shutdown_requested: Arc::clone(&shutdown_requested),
+        },
+        SpscInputConsumer {
+            events: events_rx,
+            emergency: emergency_rx,
+            shutdown_requested,
+        },
     ))
 }
 
@@ -95,6 +108,11 @@ impl SpscInputProducer {
         self.stopped
     }
 
+    /// True after the consumer requests a graceful worker shutdown.
+    pub fn shutdown_requested(&self) -> bool {
+        self.shutdown_requested.load(Ordering::Acquire)
+    }
+
     /// True after the runtime has dropped its consumer endpoints.
     pub fn consumer_abandoned(&self) -> bool {
         self.events.is_abandoned() && self.emergency.is_abandoned()
@@ -117,6 +135,11 @@ impl SpscInputConsumer {
 
     pub fn is_empty(&mut self) -> bool {
         self.events.is_empty() && self.emergency.is_empty()
+    }
+
+    /// Requests worker shutdown. The worker must still release native handles itself.
+    pub fn request_shutdown(&self) {
+        self.shutdown_requested.store(true, Ordering::Release);
     }
 
     /// True after the worker has dropped both producer endpoints.
@@ -302,6 +325,14 @@ mod tests {
             }
             other => panic!("ожидался BackendError, получено {other:?}"),
         }
+    }
+
+    #[test]
+    fn consumer_can_request_worker_shutdown_without_blocking() {
+        let (producer, consumer) = spsc_input_queue(2).unwrap();
+        assert!(!producer.shutdown_requested());
+        consumer.request_shutdown();
+        assert!(producer.shutdown_requested());
     }
 
     #[test]
