@@ -46,6 +46,7 @@ pub enum AdapterError {
     NonMonotonicTimestamp,
     BackendUnavailable,
     BackendAlreadyAvailable,
+    QueueOverflow,
 }
 
 /// Borrow an adapter input as a normalized event without copying its source identifier.
@@ -77,7 +78,98 @@ impl AdapterEvent {
 pub trait InputAdapter {
     fn poll_event(&mut self) -> Option<AdapterEvent>;
     fn shutdown(&mut self);
+    fn queue_diagnostics(&self) -> Option<InputQueueDiagnostics> { None }
 }
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct InputQueueDiagnostics {
+    pub depth: usize,
+    pub capacity: usize,
+    pub high_water_mark: usize,
+    pub coalesced_events: u64,
+    pub overflow_count: u64,
+    pub rejected_events: u64,
+}
+
+const INPUT_QUEUE_CAPACITY: usize = 256;
+
+#[derive(Default)]
+struct BoundedEventQueue {
+    events: VecDeque<AdapterEvent>,
+    high_water_mark: usize,
+    coalesced_events: u64,
+    overflow_count: u64,
+    rejected_events: u64,
+    overflow_error_queued: bool,
+}
+
+impl BoundedEventQueue {
+    fn push(&mut self, event: AdapterEvent) -> bool {
+        if self.overflow_error_queued {
+            self.rejected_events += 1;
+            return false;
+        }
+        if let Some(last) = self.events.back_mut() {
+            if same_analog_control(last, &event) {
+                *last = event;
+                self.coalesced_events += 1;
+                return true;
+            }
+        }
+        if self.events.len() >= INPUT_QUEUE_CAPACITY {
+            self.overflow_count += 1;
+            self.overflow_error_queued = true;
+            self.push_event(AdapterEvent::BackendError {
+                message: "input event queue overflow".into(),
+            });
+            self.high_water_mark = self.high_water_mark.max(self.events.len());
+            return false;
+        }
+        self.events.push_back(event);
+        self.high_water_mark = self.high_water_mark.max(self.events.len());
+        true
+    }
+
+    fn pop(&mut self) -> Option<AdapterEvent> {
+        let event = self.events.pop();
+        if matches!(&event, Some(AdapterEvent::BackendError { message }) if message == "input event queue overflow") {
+            self.overflow_error_queued = false;
+        }
+        event
+    }
+
+    fn clear(&mut self) {
+        self.events.clear();
+        self.overflow_error_queued = false;
+    }
+
+    fn diagnostics(&self) -> InputQueueDiagnostics {
+        InputQueueDiagnostics {
+            depth: self.events.len(),
+            capacity: INPUT_QUEUE_CAPACITY,
+            high_water_mark: self.high_water_mark,
+            coalesced_events: self.coalesced_events,
+            overflow_count: self.overflow_count,
+            rejected_events: self.rejected_events,
+        }
+    }
+}
+
+fn same_analog_control(left: &AdapterEvent, right: &AdapterEvent) -> bool {
+    match (left, right) {
+        (
+            AdapterEvent::Input { device_id: left_device, value: left_value, .. },
+            AdapterEvent::Input { device_id: right_device, value: right_value, .. },
+        ) if left_device == right_device => match (left_value, right_value) {
+            (InputValue::Axis { axis_id: a, .. }, InputValue::Axis { axis_id: b, .. }) => a == b,
+            (InputValue::Trigger { trigger_id: a, .. }, InputValue::Trigger { trigger_id: b, .. }) => a == b,
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+
 
 /// Deterministic test adapter. It simulates lifecycle and validation without hardware.
 pub struct FakeInputAdapter {
@@ -85,7 +177,7 @@ pub struct FakeInputAdapter {
     issued_device_ids: HashSet<DeviceId>,
     active_inputs: HashMap<DeviceId, HashMap<String, InputValue>>,
     last_timestamp: std::collections::HashMap<DeviceId, Duration>,
-    events: VecDeque<AdapterEvent>,
+    events: BoundedEventQueue,
     shutdown: bool,
     backend_available: bool,
 }
@@ -97,7 +189,7 @@ impl Default for FakeInputAdapter {
             issued_device_ids: HashSet::new(),
             active_inputs: HashMap::new(),
             last_timestamp: HashMap::new(),
-            events: VecDeque::new(),
+            events: BoundedEventQueue::default(),
             shutdown: false,
             backend_available: true,
         }
@@ -116,7 +208,7 @@ impl FakeInputAdapter {
         }
         self.connected.insert(descriptor.id);
         self.active_inputs.insert(descriptor.id, HashMap::new());
-        self.events.push_back(AdapterEvent::DeviceConnected(descriptor));
+        if !self.push_event(AdapterEvent::DeviceConnected(descriptor)) { return Err(AdapterError::QueueOverflow); }
         Ok(())
     }
 
@@ -145,7 +237,7 @@ impl FakeInputAdapter {
             InputValue::Axis { value, .. } | InputValue::Trigger { value, .. } => *value != 0.0,
         };
         if is_active { active.insert(key, value.clone()); } else { active.remove(&key); }
-        self.events.push_back(AdapterEvent::Input { device_id, timestamp, value });
+        if !self.push_event(AdapterEvent::Input { device_id, timestamp, value }) { return Err(AdapterError::QueueOverflow); }
         Ok(())
     }
 
@@ -191,6 +283,16 @@ impl FakeInputAdapter {
         Ok(())
     }
 
+    fn push_event(&mut self, event: AdapterEvent) -> bool {
+        let accepted = self.events.push(event);
+        if !accepted {
+            self.backend_available = false;
+            self.connected.clear();
+            self.active_inputs.clear();
+        }
+        accepted
+    }
+
     fn ensure_running(&self) -> Result<(), AdapterError> {
         if self.shutdown { Err(AdapterError::AlreadyShutdown) } else { Ok(()) }
     }
@@ -214,7 +316,7 @@ impl FakeInputAdapter {
         }
         self.connected.clear();
         self.backend_available = false;
-        self.events.push_back(AdapterEvent::BackendError { message });
+        self.push_event(AdapterEvent::BackendError { message });
         Ok(())
     }
 
@@ -223,7 +325,7 @@ impl FakeInputAdapter {
         self.ensure_running()?;
         if self.backend_available { return Err(AdapterError::BackendAlreadyAvailable); }
         self.backend_available = true;
-        self.events.push_back(AdapterEvent::BackendRecovered);
+        if !self.push_event(AdapterEvent::BackendRecovered) { return Err(AdapterError::QueueOverflow); }
         Ok(())
     }
 
@@ -234,6 +336,8 @@ impl FakeInputAdapter {
 }
 
 impl InputAdapter for FakeInputAdapter {
+    fn queue_diagnostics(&self) -> Option<InputQueueDiagnostics> { Some(self.events.diagnostics()) }
+
     fn poll_event(&mut self) -> Option<AdapterEvent> {
         if self.shutdown { None } else { self.events.pop_front() }
     }
