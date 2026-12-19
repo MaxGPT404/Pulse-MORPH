@@ -1,0 +1,58 @@
+name: "MORPH UI Board matrix input regression"
+version: 1
+author: "Pulse MORPH"
+steps:
+  - wait-serial: "MORPH UI Board: 5x4 matrix prototype"
+
+  # Одновременное нажатие двух кнопок пятой строки.
+  - set-control:
+      part-id: extra17
+      name: pressed
+      value: 1
+  - delay: 50ms
+  - wait-serial: "PRESS K17"
+  - set-control:
+      part-id: extra18
+      name: pressed
+      value: 1
+  - delay: 50ms
+  - wait-serial: "PRESS K18"
+  - set-control:
+      part-id: extra17
+      name: pressed
+      value: 0
+  - delay: 50ms
+  - wait-serial: "RELEASE K17"
+  - set-control:
+      part-id: extra18
+      name: pressed
+      value: 0
+  - delay: 50ms
+  - wait-serial: "RELEASE K18"
+
+  # Независимые проверки оставшихся кнопок пятой строки.
+  - set-control:
+      part-id: extra19
+      name: pressed
+      value: 1
+  - delay: 50ms
+  - wait-serial: "PRESS K19"
+  - set-control:
+      part-id: extra19
+      name: pressed
+      value: 0
+  - delay: 50ms
+  - wait-serial: "RELEASE K19"
+
+  - set-control:
+      part-id: extra20
+      name: pressed
+      value: 1
+  - delay: 50ms
+  - wait-serial: "PRESS K20"
+  - set-control:
+      part-id: extra20
+      name: pressed
+      value: 0
+  - delay: 50ms
+  - wait-serial: "RELEASE K20"
