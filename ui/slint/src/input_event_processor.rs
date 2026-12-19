@@ -16,13 +16,13 @@ pub enum ProcessedInputEvent<'a> {
 }
 pub struct InputEventProcessor {
     connected: HashSet<DeviceId>,
-    retired: HashSet<DeviceId>,
+    highest_device_id: Option<DeviceId>,
     last_timestamp: HashMap<DeviceId, Duration>,
     backend_available: bool,
 }
 impl Default for InputEventProcessor {
     fn default() -> Self {
-        Self { connected: HashSet::new(), retired: HashSet::new(), last_timestamp: HashMap::new(), backend_available: true }
+        Self { connected: HashSet::new(), highest_device_id: None, last_timestamp: HashMap::new(), backend_available: true }
     }
 }
 impl InputEventProcessor {
@@ -30,8 +30,12 @@ impl InputEventProcessor {
         match event {
             AdapterEvent::DeviceConnected(descriptor) => {
                 if !self.backend_available { return Err(InputEventProcessorError::BackendUnavailable); }
-                if self.retired.contains(&descriptor.id) { return Err(InputEventProcessorError::DeviceIdAlreadyRetired); }
-                if !self.connected.insert(descriptor.id) { return Err(InputEventProcessorError::DeviceAlreadyConnected); }
+                if self.connected.contains(&descriptor.id) { return Err(InputEventProcessorError::DeviceAlreadyConnected); }
+                if self.highest_device_id.is_some_and(|last| descriptor.id.0 <= last.0) {
+                    return Err(InputEventProcessorError::DeviceIdAlreadyRetired);
+                }
+                self.highest_device_id = Some(descriptor.id);
+                self.connected.insert(descriptor.id);
                 Ok(Some(ProcessedInputEvent::DeviceConnected { device_id: descriptor.id }))
             }
             AdapterEvent::Input { device_id, timestamp, .. } => {
@@ -45,7 +49,7 @@ impl InputEventProcessor {
             AdapterEvent::DeviceDisconnected { device_id } => {
                 if !self.backend_available { return Err(InputEventProcessorError::BackendUnavailable); }
                 if !self.connected.remove(device_id) { return Err(InputEventProcessorError::DeviceNotConnected); }
-                self.retired.insert(*device_id);
+                self.last_timestamp.remove(device_id);
                 Ok(Some(ProcessedInputEvent::DeviceDisconnected { device_id: *device_id, reason: None }))
             }
             AdapterEvent::DeviceError { device_id, message } => {
@@ -53,12 +57,13 @@ impl InputEventProcessor {
                 if !self.connected.remove(device_id) {
                     return Err(InputEventProcessorError::DeviceNotConnected);
                 }
-                self.retired.insert(*device_id);
+                self.last_timestamp.remove(device_id);
                 Ok(Some(ProcessedInputEvent::DeviceDisconnected { device_id: *device_id, reason: Some(message) }))
             }
             AdapterEvent::BackendError { message } => {
                 if !self.backend_available { return Err(InputEventProcessorError::BackendUnavailable); }
-                self.retired.extend(self.connected.drain());
+                self.connected.clear();
+                self.last_timestamp.clear();
                 self.backend_available = false;
                 Ok(Some(ProcessedInputEvent::BackendReset { message }))
             }
@@ -201,6 +206,30 @@ mod tests {
             p.process(&AdapterEvent::BackendRecovered),
             Err(InputEventProcessorError::BackendAlreadyAvailable)
         );
+    }
+
+    #[test]
+    fn device_ids_are_monotonic_and_retired_session_state_is_released() {
+        let mut p = InputEventProcessor::default();
+        p.process(&connected()).unwrap();
+        p.process(&input(10)).unwrap();
+        assert_eq!(p.last_timestamp.len(), 1);
+        p.process(&AdapterEvent::DeviceDisconnected { device_id: DeviceId(9) }).unwrap();
+        assert!(p.last_timestamp.is_empty());
+
+        let older = AdapterEvent::DeviceConnected(DeviceDescriptor {
+            id: DeviceId(8),
+            name: "older-session".into(),
+        });
+        assert_eq!(p.process(&older), Err(InputEventProcessorError::DeviceIdAlreadyRetired));
+
+        let newer = AdapterEvent::DeviceConnected(DeviceDescriptor {
+            id: DeviceId(10),
+            name: "newer-session".into(),
+        });
+        assert!(p.process(&newer).is_ok());
+        p.process(&AdapterEvent::BackendError { message: "reset".into() }).unwrap();
+        assert!(p.last_timestamp.is_empty());
     }
 
     #[test]

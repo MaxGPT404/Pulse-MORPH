@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::Duration;
 use crate::input_mapping::NormalizedInputEvent;
 
-/// Opaque identifier for one connection session; an adapter must never reuse it.
+/// Monotonically increasing identifier for one connection session. IDs are never reused.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct DeviceId(pub u64);
 
@@ -110,19 +110,19 @@ struct BoundedEventQueue {
 impl BoundedEventQueue {
     fn push(&mut self, event: AdapterEvent) -> bool {
         if self.overflow_error_queued {
-            self.rejected_events += 1;
+            self.rejected_events = self.rejected_events.saturating_add(1);
             return false;
         }
         if let Some(last) = self.events.back_mut() {
             if same_analog_control(last, &event) {
                 *last = event;
-                self.coalesced_events += 1;
+                self.coalesced_events = self.coalesced_events.saturating_add(1);
                 return true;
             }
         }
         if self.events.len() >= INPUT_QUEUE_CAPACITY {
-            self.overflow_count += 1;
-            self.rejected_events += 1;
+            self.overflow_count = self.overflow_count.saturating_add(1);
+            self.rejected_events = self.rejected_events.saturating_add(1);
             self.overflow_error_queued = true;
             self.events.push_back(AdapterEvent::BackendError {
                 message: "input event queue overflow".into(),
@@ -179,7 +179,7 @@ fn same_analog_control(left: &AdapterEvent, right: &AdapterEvent) -> bool {
 /// Deterministic test adapter. It simulates lifecycle and validation without hardware.
 pub struct FakeInputAdapter {
     connected: HashSet<DeviceId>,
-    issued_device_ids: HashSet<DeviceId>,
+    last_issued_device_id: Option<DeviceId>,
     active_inputs: HashMap<DeviceId, HashMap<String, InputValue>>,
     last_timestamp: std::collections::HashMap<DeviceId, Duration>,
     events: BoundedEventQueue,
@@ -191,7 +191,7 @@ impl Default for FakeInputAdapter {
     fn default() -> Self {
         Self {
             connected: HashSet::new(),
-            issued_device_ids: HashSet::new(),
+            last_issued_device_id: None,
             active_inputs: HashMap::new(),
             last_timestamp: HashMap::new(),
             events: BoundedEventQueue::default(),
@@ -211,9 +211,10 @@ impl FakeInputAdapter {
         if self.connected.contains(&descriptor.id) {
             return Err(AdapterError::DeviceAlreadyConnected);
         }
-        if !self.issued_device_ids.insert(descriptor.id) {
+        if self.last_issued_device_id.is_some_and(|last| descriptor.id.0 <= last.0) {
             return Err(AdapterError::DeviceIdAlreadyUsed);
         }
+        self.last_issued_device_id = Some(descriptor.id);
         self.connected.insert(descriptor.id);
         self.active_inputs.insert(descriptor.id, HashMap::new());
         if !self.push_event(AdapterEvent::DeviceConnected(descriptor)) { return Err(AdapterError::QueueOverflow); }
@@ -266,6 +267,7 @@ impl FakeInputAdapter {
             }
         }
         self.push_event(AdapterEvent::DeviceDisconnected { device_id });
+        self.last_timestamp.remove(&device_id);
         Ok(())
     }
 
@@ -288,6 +290,7 @@ impl FakeInputAdapter {
             }
         }
         self.push_event(AdapterEvent::DeviceError { device_id, message: bounded_message(message) });
+        self.last_timestamp.remove(&device_id);
         Ok(())
     }
 
@@ -297,6 +300,7 @@ impl FakeInputAdapter {
             self.backend_available = false;
             self.connected.clear();
             self.active_inputs.clear();
+            self.last_timestamp.clear();
         }
         accepted
     }
@@ -323,6 +327,7 @@ impl FakeInputAdapter {
             }
         }
         self.connected.clear();
+        self.last_timestamp.clear();
         self.backend_available = false;
         self.push_event(AdapterEvent::BackendError { message: bounded_message(message) });
         Ok(())
