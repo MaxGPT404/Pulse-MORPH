@@ -194,22 +194,28 @@ impl PermissionBroker {
         now_ms: u64,
         approval: Option<ApprovalTicket>,
     ) -> Result<(), AuthorizationError> {
-        let policy = self.policy_for(&call.tool_id)?;
-        self.validate_call(policy, call)?;
-
-        if policy.risk.requires_one_time_approval() {
-            let ticket = approval.ok_or(AuthorizationError::ApprovalRequired)?;
+        if let Some(ticket) = approval {
+            // Consume the ticket before validating the attempted call. Even a
+            // malformed or otherwise invalid mutation must not preserve approval.
             let approved_call = self.pending_approvals
                 .remove(&ticket)
                 .ok_or(AuthorizationError::ApprovalNotFound)?;
             if approved_call != *call {
                 return Err(AuthorizationError::ApprovalMismatch);
             }
+
+            let policy = self.policy_for(&call.tool_id)?;
+            self.validate_call(policy, call)?;
+            if !policy.risk.requires_one_time_approval() {
+                return Err(AuthorizationError::UnexpectedApproval);
+            }
             return Ok(());
         }
 
-        if approval.is_some() {
-            return Err(AuthorizationError::UnexpectedApproval);
+        let policy = self.policy_for(&call.tool_id)?;
+        self.validate_call(policy, call)?;
+        if policy.risk.requires_one_time_approval() {
+            return Err(AuthorizationError::ApprovalRequired);
         }
 
         let granted = self.grants.values().any(|grant| {
@@ -497,6 +503,24 @@ mod tests {
         );
         assert_eq!(
             broker.authorize(&changed, 0, Some(ticket)),
+            Err(AuthorizationError::ApprovalNotFound)
+        );
+    }
+
+    #[test]
+    fn approval_is_consumed_when_mutated_call_fails_policy_validation() {
+        let mut broker = broker();
+        let approved = call("system.settings", "change_network", "network/profile-1");
+        let ticket = broker.issue_approval(approved.clone()).unwrap();
+        let mut changed = approved.clone();
+        changed.tool_version = 999;
+
+        assert_eq!(
+            broker.authorize(&changed, 0, Some(ticket)),
+            Err(AuthorizationError::ApprovalMismatch)
+        );
+        assert_eq!(
+            broker.authorize(&approved, 0, Some(ticket)),
             Err(AuthorizationError::ApprovalNotFound)
         );
     }
