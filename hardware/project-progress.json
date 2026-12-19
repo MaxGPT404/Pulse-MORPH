@@ -36,8 +36,8 @@
       "weight": 20,
       "completion": 30,
       "status": "in_progress",
-      "result": "Есть проверяемые модели MORPH, HAL, ввода, режимов и приложений; Slint + Rust host-прототип. FakeInputAdapter использует bounded FIFO на 256 обычных событий с резервом BackendError, coalescing, overflow recovery, строковыми лимитами и метриками; InputRuntime получает снимок этих метрик после каждого прохода.",
-      "next": "Подтвердить Rust-тесты и release-сборку; затем определить потокобезопасный контракт будущего Linux backend и связать его с жизненным циклом Slint runtime."
+      "result": "Есть проверяемые модели MORPH, HAL, ввода, режимов и приложений; Slint + Rust host-прототип. FakeInputAdapter использует bounded FIFO на 256 обычных событий с резервом BackendError, coalescing, overflow recovery, строковыми лимитами и метриками; InputRuntime получает снимок этих метрик после каждого прохода. Добавлен интеграционный тест полного пути overflow → BackendError → InputRuntimeDiagnostics, включая очистку устройств и сохранение счётчиков после опустошения очереди.",
+      "next": "После CI определить потокобезопасный контракт будущего Linux backend, затем добавить отдельную модель backend worker/consumer без выбора конкретного Linux API."
     },
     {
       "id": "electronics",
@@ -77,7 +77,7 @@
     }
   ],
   "current_milestone": "Ограниченная очередь ввода и интеграция её метрик в InputRuntime",
-  "next_milestone": "Проверить CI и определить потокобезопасную границу будущего Linux backend",
+  "next_milestone": "Проверить интеграцию overflow с runtime и спроектировать потокобезопасную границу backend",
   "blockers": [
     "Не подтверждена точная ревизия Radxa CM5 IO Board и остаётся расхождение в документации 40-pin GPIO.",
     "Не выбран окончательный вычислительный модуль и его SKU.",

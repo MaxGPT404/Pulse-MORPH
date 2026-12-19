@@ -56,5 +56,18 @@ mod tests{
  #[test]fn partial_progress_survives_routing_error(){let mut a=Queue(VecDeque::from(vec![AdapterEvent::DeviceConnected(dev(1)),AdapterEvent::Input{device_id:DeviceId(1),timestamp:Duration::from_millis(1),value:InputValue::Axis{axis_id:"STICK_LEFT_X".into(),value:0.5}}]));let(mut r,mut s)=(InputRuntime::default(),Sink::default());let x=r.dispatch_batch(&mut a,&profile(),UiMode::ConsoleGame,None,&mut s,8);assert_eq!(x.outcomes.len(),1);assert_eq!(x.error,Some(DispatchError::Routing(RoutingError::NoForegroundApplication)));assert_eq!(r.diagnostics().events_processed,1);assert_eq!(r.diagnostics().rejected_events,1);assert_eq!(r.diagnostics().connected_devices,1);assert!(!x.queue_empty);}
  #[test]fn backend_diagnostics_track_recovery(){let mut a=FakeInputAdapter::default();a.connect(dev(1)).unwrap();a.fail_backend("backend lost".into()).unwrap();a.recover_backend().unwrap();let(mut r,mut s)=(InputRuntime::default(),Sink::default());let x=r.dispatch_batch(&mut a,&profile(),UiMode::ConsoleGame,None,&mut s,8);assert_eq!(x.outcomes.len(),3);let d=r.diagnostics();assert_eq!((d.backend_errors,d.backend_recoveries,d.connected_devices),(1,1,0));assert!(d.backend_available);assert_eq!(d.last_error.as_deref(),Some("backend lost"));}
  #[test]fn queue_metrics_are_exposed_through_runtime(){let mut a=FakeInputAdapter::default();a.connect(dev(1)).unwrap();a.input(DeviceId(1),Duration::from_millis(1),InputValue::Axis{axis_id:"STICK_LEFT_X".into(),value:0.2}).unwrap();a.input(DeviceId(1),Duration::from_millis(2),InputValue::Axis{axis_id:"STICK_LEFT_X".into(),value:0.8}).unwrap();let(mut r,mut s)=(InputRuntime::default(),Sink::default());let report=r.dispatch_batch(&mut a,&profile(),UiMode::ConsoleGame,None,&mut s,1);assert_eq!(report.outcomes.len(),1);let q=r.diagnostics().queue.unwrap();assert_eq!(q.depth,1);assert_eq!(q.capacity,256);assert_eq!(q.high_water_mark,2);assert_eq!(q.coalesced_events,1);}
+
+ #[test]fn queue_overflow_reaches_runtime_diagnostics_as_backend_failure(){
+  let mut a=FakeInputAdapter::default();a.connect(dev(1)).unwrap();
+  for index in 0..255u64{
+   a.input(DeviceId(1),Duration::from_millis(index+1),InputValue::Button{input_id:format!("BTN_{index}"),pressed:true}).unwrap();
+  }
+  assert_eq!(a.input(DeviceId(1),Duration::from_millis(256),InputValue::Button{input_id:"OVERFLOW".into(),pressed:true}),Err(crate::input_adapter::AdapterError::QueueOverflow));
+  let(mut r,mut s)=(InputRuntime::default(),Sink::default());
+  let report=r.dispatch_batch(&mut a,&profile(),UiMode::ConsoleGame,None,&mut s,300);
+  assert!(report.error.is_none());assert!(report.queue_empty);
+  let d=r.diagnostics();assert_eq!(d.backend_errors,1);assert!(!d.backend_available);assert_eq!(d.connected_devices,0);
+  let q=d.queue.unwrap();assert_eq!(q.overflow_count,1);assert_eq!(q.rejected_events,1);assert_eq!(q.high_water_mark,257);assert_eq!(q.depth,0);
+ }
  #[test]fn zero_budget_does_not_consume(){let mut a=FakeInputAdapter::default();a.connect(dev(1)).unwrap();let(mut r,mut s)=(InputRuntime::default(),Sink::default());let x=r.dispatch_batch(&mut a,&profile(),UiMode::ConsoleGame,None,&mut s,0);assert!(x.budget_exhausted&&x.outcomes.is_empty());assert_eq!(r.dispatch_batch(&mut a,&profile(),UiMode::ConsoleGame,None,&mut s,1).outcomes.len(),1);}
 }
