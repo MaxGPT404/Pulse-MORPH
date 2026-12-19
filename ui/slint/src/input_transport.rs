@@ -130,8 +130,8 @@ impl SpscInputProducer {
 }
 
 impl SpscInputConsumer {
-    /// Возвращает старейшее обычное событие; BackendError виден только после
-    /// опустошения обычной очереди. Пустая очередь означает «пока нет события».
+    /// Возвращает самое старое событие в общей FIFO-очереди.
+    /// BackendError следует за всеми событиями, опубликованными до отказа.
     pub fn try_pop(&mut self) -> Option<AdapterEvent> {
         self.events.pop().ok()
     }
@@ -296,6 +296,22 @@ mod tests {
 
         assert_eq!(sequence(consumer.try_pop().unwrap()), 1);
         assert_eq!(sequence(consumer.try_pop().unwrap()), 2);
+        assert!(matches!(consumer.try_pop(), Some(AdapterEvent::BackendError { .. })));
+        assert!(consumer.try_pop().is_none());
+    }
+
+    #[test]
+    fn maximum_normal_capacity_keeps_one_reserved_error_slot() {
+        let (mut producer, mut consumer) = spsc_input_queue(MAX_EVENT_CAPACITY).unwrap();
+        for n in 0..MAX_EVENT_CAPACITY as u64 {
+            assert_eq!(producer.try_publish(event(n)), PublishOutcome::Published);
+        }
+        assert_eq!(producer.try_publish(event(MAX_EVENT_CAPACITY as u64)), PublishOutcome::OverflowSignaled);
+        assert!(producer.is_stopped());
+
+        for expected in 0..MAX_EVENT_CAPACITY as u64 {
+            assert_eq!(sequence(consumer.try_pop().unwrap()), expected);
+        }
         assert!(matches!(consumer.try_pop(), Some(AdapterEvent::BackendError { .. })));
         assert!(consumer.try_pop().is_none());
     }
