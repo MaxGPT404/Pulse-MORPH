@@ -162,7 +162,7 @@ mod tests {
         }));
         assert_eq!(
             dispatcher.dispatch_next(&mut snapshot, &profile, UiMode::ConsoleGame, None, &mut sink),
-            Err(DispatchError::Routing(crate::action_router::RoutingError::ForegroundApplicationRequired)),
+            Err(DispatchError::Routing(crate::action_router::RoutingError::NoForegroundApplication)),
         );
         assert_eq!(sink.device_resets, 1);
 
