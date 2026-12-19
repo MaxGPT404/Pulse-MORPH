@@ -113,7 +113,7 @@ impl SpscInputConsumer {
     }
 }
 
-fn bounded_string(value: &str, max_bytes: usize) -> bool {
+fn bounded_string(value: &String, max_bytes: usize) -> bool {
     value.len() <= max_bytes && value.capacity() <= max_bytes
 }
 
