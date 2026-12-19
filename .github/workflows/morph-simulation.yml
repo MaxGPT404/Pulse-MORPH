@@ -100,6 +100,8 @@ jobs:
     name: Compile ESP32-S3 UI Board matrix prototype
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      WOKWI_CLI_TOKEN: ${{ secrets.WOKWI_CLI_TOKEN }}
 
     steps:
       - name: Get source code
@@ -120,5 +122,20 @@ jobs:
 
       - name: Compile candidate ESP32-S3 firmware
         run: pio run --project-dir wokwi/ui_board_matrix
+
+      - name: Run Wokwi cloud simulation
+        if: ${{ env.WOKWI_CLI_TOKEN != '' }}
+        uses: wokwi/wokwi-ci-action@v1
+        with:
+          token: ${{ secrets.WOKWI_CLI_TOKEN }}
+          path: wokwi/ui_board_matrix
+          timeout: 15000
+          expect_text: "MORPH UI Board: 5x4 matrix prototype"
+
+      - name: Explain skipped Wokwi simulation
+        if: ${{ env.WOKWI_CLI_TOKEN == '' }}
+        run: echo "Wokwi cloud simulation skipped; configure repository secret WOKWI_CLI_TOKEN to enable it."
+        env:
+          WOKWI_CLI_TOKEN: ${{ secrets.WOKWI_CLI_TOKEN }}
 
 
