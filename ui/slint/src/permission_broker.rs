@@ -61,6 +61,7 @@ pub struct ApprovalTicket(u64);
 pub enum AuthorizationError {
     InvalidPolicy,
     DuplicateTool,
+    DuplicateAction,
     UnknownTool,
     ToolDisabled,
     UnsupportedToolVersion,
@@ -90,11 +91,22 @@ impl PermissionBroker {
         let mut broker = Self::default();
         for policy in policies {
             if policy.tool_id.trim().is_empty()
+                || policy.tool_id.len() > 128
+                || policy.tool_id.trim() != policy.tool_id
                 || policy.version == 0
                 || policy.allowed_actions.is_empty()
-                || policy.allowed_actions.iter().any(|action| action.trim().is_empty())
+                || policy.allowed_actions.len() > 64
+                || policy.allowed_actions.iter().any(|action| {
+                    action.trim().is_empty() || action.len() > 128 || action.trim() != action
+                })
             {
                 return Err(AuthorizationError::InvalidPolicy);
+            }
+            let mut unique_actions = std::collections::BTreeMap::new();
+            for action in &policy.allowed_actions {
+                if unique_actions.insert(action, ()).is_some() {
+                    return Err(AuthorizationError::DuplicateAction);
+                }
             }
             if broker.policies.contains_key(&policy.tool_id) {
                 return Err(AuthorizationError::DuplicateTool);
@@ -111,8 +123,12 @@ impl PermissionBroker {
         let policy = self.policy_for(&grant.tool_id)?;
         if policy.risk.requires_one_time_approval()
             || grant.subject.trim().is_empty()
+            || grant.subject.len() > 128
+            || grant.subject.trim() != grant.subject
             || grant.action.trim().is_empty()
             || grant.resource_id.trim().is_empty()
+            || grant.resource_id.len() > 1024
+            || grant.resource_id.trim() != grant.resource_id
             || !policy.allowed_actions.contains(&grant.action)
         {
             return Err(AuthorizationError::InvalidGrant);
@@ -208,7 +224,16 @@ impl PermissionBroker {
         policy: &ToolPolicy,
         call: &ToolCall,
     ) -> Result<(), AuthorizationError> {
-        if call.subject.trim().is_empty() || call.resource_id.trim().is_empty() {
+        if call.subject.trim().is_empty()
+            || call.subject.len() > 128
+            || call.subject.trim() != call.subject
+            || call.resource_id.trim().is_empty()
+            || call.resource_id.len() > 1024
+            || call.resource_id.trim() != call.resource_id
+            || call.recovery_checkpoint.as_ref().is_some_and(|id| {
+                id.trim().is_empty() || id.len() > 256 || id.trim() != id
+            })
+        {
             return Err(AuthorizationError::InvalidGrant);
         }
         if call.tool_version != policy.version {
@@ -261,6 +286,46 @@ mod tests {
             arguments: serde_json::json!({"path": resource, "value": "draft"}),
             recovery_checkpoint: None,
         }
+    }
+
+    #[test]
+    fn policies_reject_duplicate_actions_and_malformed_identifiers() {
+        let duplicate = ToolPolicy {
+            tool_id: "notes".into(),
+            version: 1,
+            allowed_actions: vec!["read".into(), "read".into()],
+            risk: RiskLevel::R1,
+            enabled: true,
+        };
+        assert_eq!(
+            PermissionBroker::new(vec![duplicate]),
+            Err(AuthorizationError::DuplicateAction)
+        );
+
+        let malformed = ToolPolicy {
+            tool_id: " notes".into(),
+            version: 1,
+            allowed_actions: vec!["read".into()],
+            risk: RiskLevel::R1,
+            enabled: true,
+        };
+        assert_eq!(
+            PermissionBroker::new(vec![malformed]),
+            Err(AuthorizationError::InvalidPolicy)
+        );
+    }
+
+    #[test]
+    fn oversized_or_padded_resource_identifiers_are_rejected() {
+        let mut broker = broker();
+        let invalid = PermissionGrant {
+            subject: "skill.notes".into(),
+            tool_id: "notes".into(),
+            action: "read".into(),
+            resource_id: format!(" {}", "x".repeat(1024)),
+            expires_at_ms: None,
+        };
+        assert_eq!(broker.add_grant(invalid), Err(AuthorizationError::InvalidGrant));
     }
 
     #[test]
