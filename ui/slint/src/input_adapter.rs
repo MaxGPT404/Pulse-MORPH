@@ -626,7 +626,12 @@ mod tests {
         ), Err(AdapterError::BackendUnavailable));
 
         for index in 0..super::INPUT_QUEUE_CAPACITY {
-            assert!(matches!(adapter.poll_event(), Some(AdapterEvent::DeviceConnected(_))) || matches!(adapter.poll_event(), Some(AdapterEvent::Input { .. })));
+            let event = adapter.poll_event().expect("queued event must remain before overflow marker");
+            if index == 0 {
+                assert!(matches!(event, AdapterEvent::DeviceConnected(_)));
+            } else {
+                assert!(matches!(event, AdapterEvent::Input { .. }));
+            }
         }
         assert_eq!(adapter.poll_event(), Some(AdapterEvent::BackendError { message: "input event queue overflow".into() }));
         adapter.recover_backend().unwrap();
