@@ -1,9 +1,9 @@
 # Pulse MORPH
 
 <!-- MORPH_PROGRESS_START -->
-**Общий прогресс: 21%**  ██░░░░░░░░
+**Общий прогресс: 20%**  ██░░░░░░░░
 
-**Сейчас:** Реализовать и проверить протокол DeviceStateSnapshot в Rust input pipeline  
+**Сейчас:** Протокол DeviceStateSnapshot реализован в Rust input pipeline  
 **Следующая контрольная точка:** Проверить восстановление удерживаемой кнопки и спроектировать потокобезопасный Linux backend worker/consumer  
 [Подробная шкала и критерии](Прогресс%20проекта.md)
 <!-- MORPH_PROGRESS_END -->
