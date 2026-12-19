@@ -310,7 +310,7 @@ impl FakeInputAdapter {
                         InputValue::Axis { axis_id, .. } => InputValue::Axis { axis_id, value: 0.0 },
                         InputValue::Trigger { trigger_id, .. } => InputValue::Trigger { trigger_id, value: 0.0 },
                     };
-                    self.events.push_back(AdapterEvent::Input { device_id, timestamp, value: released });
+                    self.push_event(AdapterEvent::Input { device_id, timestamp, value: released });
                 }
             }
         }
