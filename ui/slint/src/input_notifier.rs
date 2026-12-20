@@ -79,7 +79,9 @@ impl InputWakeupGate {
             _ => unreachable!("неизвестное состояние notifier"),
         }
 
-        self.state.store(IDLE, Ordering::Release);
+        if self.state.compare_exchange(PENDING, IDLE, Ordering::AcqRel, Ordering::Acquire).is_err() {
+            return Err(NotifyError::Stopped);
+        }
         if queue_is_empty() {
             Ok(false)
         } else {
