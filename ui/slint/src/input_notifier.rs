@@ -212,7 +212,7 @@ mod tests {
         }
 
         start.wait();
-        let scheduled = workers.into_iter().filter(|worker| worker.join().unwrap()).count();
+        let scheduled = workers.into_iter().map(|worker| worker.join().unwrap()).filter(|scheduled| *scheduled).count();
         assert_eq!(scheduled, 1);
         assert_eq!(dispatches.load(Ordering::SeqCst), 1);
         assert!(gate.is_pending());
