@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-19",
+  "updated": "2026-12-20",
   "method": "Оценка по подтверждённым результатам и контрольным точкам, а не по числу файлов или коммитов. Процент этапа — экспертная оценка зрелости его результата.",
   "phases": [
     {
@@ -36,8 +36,8 @@
       "weight": 20,
       "completion": 30,
       "status": "in_progress",
-      "result": "Есть проверяемые модели MORPH, HAL, ввода, режимов и приложений; Slint + Rust host-прототип. FakeInputAdapter использует bounded FIFO на 256 обычных событий с резервом BackendError, coalescing, overflow recovery, строковыми лимитами и метриками; InputRuntime получает снимок этих метрик после каждого прохода. Интеграционный тест проверяет путь overflow → BackendError → InputRuntimeDiagnostics, включая очистку устройств и сохранение счётчиков. Жизненный цикл DeviceId использует монотонную скалярную границу без накопления HashSet завершённых сессий. Протокол DeviceStateSnapshot реализован в AdapterEvent, ограниченной очереди, InputEventProcessor и InputEventDispatcher; live-ввод блокируется до синхронизации, ошибки snapshot сбрасывают состояние устройства. Host-тесты и release-сборка Rust-прототипа прошли в main run 50475842046. В PR #30 добавлен экспериментальный SPSC-транспорт на rtrb, но GitHub Actions завершает job до назначения runner; компиляция и тесты не подтверждены, транспорт не интегрирован в InputRuntime.",
-      "next": "Подтвердить конкурентную корректность и успешную host-сборку SPSC-транспорта; затем спроектировать интеграцию worker/consumer с InputRuntime."
+      "result": "Есть проверяемые модели MORPH, HAL, ввода, режимов и приложений; Slint + Rust host-прототип. FakeInputAdapter и InputRuntime покрывают bounded FIFO, диагностику, восстановление и DeviceStateSnapshot. В PR #30 добавлен SPSC-транспорт на rtrb 0.4.1 с producer-side lifecycle gate, FIFO-резервом BackendError, shutdown-сигналом и закрытием endpoint. Host CI run 50635860538 подтвердил базовый InputWakeupGate и release-сборку. В ветку добавлены адаптер notify_slint на slint::invoke_from_event_loop и пять настоящих межпоточных тестов гонок; их проверка ожидает CI run 50636378743. Worker thread, join lifecycle, интеграционный тест закрытия Slint event loop и Linux backend ещё не реализованы.",
+      "next": "Дождаться успешного CI run 50636378743; затем проверить callback и закрытие реального Slint event loop, после чего спроектировать fake worker и безопасный join."
     },
     {
       "id": "electronics",
@@ -76,13 +76,13 @@
       "next": "Собрать и документировать минимально работающую версию MORPH."
     }
   ],
-  "current_milestone": "Сквозное восстановление ввода через InputRuntime проверено на FakeInputAdapter",
-  "next_milestone": "Подтвердить конкурентную корректность и CI host-прототипа SPSC-транспорта до интеграции в InputRuntime",
+  "current_milestone": "SPSC-транспорт и базовый notifier прошли host CI; расширенные конкурентные тесты и Slint adapter ожидают CI",
+  "next_milestone": "Подтвердить CI run 50636378743, затем проверить callback и закрытие реального Slint event loop",
   "blockers": [
     "Не подтверждена точная ревизия Radxa CM5 IO Board и остаётся расхождение в документации 40-pin GPIO.",
     "Не выбран окончательный вычислительный модуль и его SKU.",
     "Нет физического стенда для проверки Linux, дисплея, ввода, питания и охлаждения.",
-    "GitHub Actions для PR #30 завершается до назначения runner; причина пока не установлена, поэтому тесты SPSC-прототипа не подтверждены."
+    "Нет физического стенда для проверки Linux backend, дисплея, ввода, питания и охлаждения."
   ],
   "rules": [
     "Успешные host-тесты и симуляции подтверждают только проверенную программную логику.",
