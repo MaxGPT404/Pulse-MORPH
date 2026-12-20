@@ -582,6 +582,42 @@ mod tests {
     }
 
     #[test]
+    fn device_error_ends_session_and_requires_a_new_device_id() {
+        let (mut producer, mut consumer) = spsc_input_queue(8).unwrap();
+        start_session(&mut producer, 7);
+
+        assert_eq!(
+            producer.try_publish(AdapterEvent::DeviceError {
+                device_id: DeviceId(7),
+                message: "controller read failed".into(),
+            }),
+            PublishOutcome::Published
+        );
+        assert_eq!(producer.try_publish(event_for(DeviceId(7), 1)), PublishOutcome::InvalidEvent);
+        assert_eq!(
+            producer.try_publish(AdapterEvent::DeviceConnected(
+                crate::input_adapter::DeviceDescriptor {
+                    id: DeviceId(7),
+                    name: "reused".into(),
+                }
+            )),
+            PublishOutcome::InvalidEvent
+        );
+
+        connect(&mut producer, 8);
+        synchronize(&mut producer, 8, Duration::ZERO);
+        assert_eq!(producer.try_publish(event_for(DeviceId(8), 1)), PublishOutcome::Published);
+
+        assert!(matches!(consumer.try_pop(), Some(AdapterEvent::DeviceConnected(_))));
+        assert!(matches!(consumer.try_pop(), Some(AdapterEvent::DeviceStateSnapshot { .. })));
+        assert!(matches!(consumer.try_pop(), Some(AdapterEvent::DeviceError { device_id: DeviceId(7), .. })));
+        assert!(matches!(consumer.try_pop(), Some(AdapterEvent::DeviceConnected(_))));
+        assert!(matches!(consumer.try_pop(), Some(AdapterEvent::DeviceStateSnapshot { .. })));
+        assert!(matches!(consumer.try_pop(), Some(AdapterEvent::Input { device_id: DeviceId(8), .. })));
+        assert!(consumer.try_pop().is_none());
+    }
+
+    #[test]
     fn producer_rejects_non_monotonic_timestamps_and_non_increasing_device_ids() {
         let (mut producer, mut consumer) = spsc_input_queue(16).unwrap();
         start_session(&mut producer, 3);
