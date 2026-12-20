@@ -3,8 +3,9 @@
 //! Это изолированный host-прототип транспорта. Он не создаёт worker thread,
 //! не выбирает Linux API и пока не реализует handshake восстановления.
 use rtrb::{Consumer, Producer, RingBuffer};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
+use std::time::Duration;
 use crate::input_adapter::{AdapterEvent, MAX_CONTROL_ID_BYTES, MAX_DEVICE_NAME_BYTES, MAX_ERROR_MESSAGE_BYTES, MAX_SNAPSHOT_CONTROLS};
 
 const EMERGENCY_CAPACITY: usize = 1;
@@ -34,6 +35,14 @@ pub struct SpscInputProducer {
     events: Producer<AdapterEvent>,
     stopped: bool,
     shutdown_requested: Arc<AtomicBool>,
+    sessions: HashMap<crate::input_adapter::DeviceId, ProducerSession>,
+    highest_device_id: Option<crate::input_adapter::DeviceId>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct ProducerSession {
+    awaiting_snapshot: bool,
+    last_timestamp: Option<Duration>,
 }
 
 /// Единственный consumer. Его методы не ожидают появления событий.
@@ -60,6 +69,8 @@ pub fn spsc_input_queue(
             events: events_tx,
             stopped: false,
             shutdown_requested: Arc::clone(&shutdown_requested),
+            sessions: HashMap::new(),
+            highest_device_id: None,
         },
         SpscInputConsumer {
             events: events_rx,
@@ -77,6 +88,7 @@ impl SpscInputProducer {
         }
         if matches!(event, AdapterEvent::BackendError { .. } | AdapterEvent::BackendRecovered)
             || !event_within_payload_limits(&event)
+            || !self.lifecycle_allows(&event)
         {
             return PublishOutcome::InvalidEvent;
         }
@@ -88,13 +100,74 @@ impl SpscInputProducer {
             self.publish_emergency_error("input event transport overflow".to_owned());
             return PublishOutcome::OverflowSignaled;
         }
-        match self.events.push(event) {
-            Ok(()) => PublishOutcome::Published,
+        match self.events.push(event.clone()) {
+            Ok(()) => {
+                self.record_published_event(&event);
+                PublishOutcome::Published
+            }
             Err(_) => {
                 self.stopped = true;
+                self.sessions.clear();
                 self.publish_emergency_error("input event transport overflow".to_owned());
                 PublishOutcome::OverflowSignaled
             }
+        }
+    }
+
+    /// Проверяет порядок lifecycle и временные отметки до помещения события в FIFO.
+    fn lifecycle_allows(&self, event: &AdapterEvent) -> bool {
+        use crate::input_adapter::AdapterEvent as Event;
+        match event {
+            Event::DeviceConnected(device) => {
+                device.id.0 != 0
+                    && !self.sessions.contains_key(&device.id)
+                    && self.highest_device_id.is_none_or(|last| device.id.0 > last.0)
+            }
+            Event::DeviceStateSnapshot { device_id, timestamp, .. } => {
+                self.sessions.get(device_id).is_some_and(|session| {
+                    session.awaiting_snapshot
+                        && session.last_timestamp.is_none_or(|last| *timestamp >= last)
+                })
+            }
+            Event::Input { device_id, timestamp, .. } => {
+                self.sessions.get(device_id).is_some_and(|session| {
+                    !session.awaiting_snapshot
+                        && session.last_timestamp.is_some_and(|last| *timestamp >= last)
+                })
+            }
+            Event::DeviceDisconnected { device_id } | Event::DeviceError { device_id, .. } => {
+                self.sessions.contains_key(device_id)
+            }
+            Event::BackendError { .. } | Event::BackendRecovered => false,
+        }
+    }
+
+    /// Обновляет producer-side состояние только после успешной публикации.
+    fn record_published_event(&mut self, event: &AdapterEvent) {
+        use crate::input_adapter::AdapterEvent as Event;
+        match event {
+            Event::DeviceConnected(device) => {
+                self.highest_device_id = Some(device.id);
+                self.sessions.insert(device.id, ProducerSession {
+                    awaiting_snapshot: true,
+                    last_timestamp: None,
+                });
+            }
+            Event::DeviceStateSnapshot { device_id, timestamp, .. } => {
+                if let Some(session) = self.sessions.get_mut(device_id) {
+                    session.awaiting_snapshot = false;
+                    session.last_timestamp = Some(*timestamp);
+                }
+            }
+            Event::Input { device_id, timestamp, .. } => {
+                if let Some(session) = self.sessions.get_mut(device_id) {
+                    session.last_timestamp = Some(*timestamp);
+                }
+            }
+            Event::DeviceDisconnected { device_id } | Event::DeviceError { device_id, .. } => {
+                self.sessions.remove(device_id);
+            }
+            Event::BackendError { .. } | Event::BackendRecovered => {}
         }
     }
 
@@ -105,6 +178,7 @@ impl SpscInputProducer {
             return false;
         }
         self.stopped = true;
+        self.sessions.clear();
         self.publish_emergency_error(bound_message(message.into()));
         true
     }
@@ -265,6 +339,30 @@ mod tests {
         }
     }
 
+    fn connect(producer: &mut super::SpscInputProducer, id: u64) {
+        use crate::input_adapter::DeviceDescriptor;
+        assert_eq!(
+            producer.try_publish(AdapterEvent::DeviceConnected(DeviceDescriptor {
+                id: DeviceId(id), name: format!("controller-{id}"),
+            })),
+            PublishOutcome::Published
+        );
+    }
+
+    fn synchronize(producer: &mut super::SpscInputProducer, id: u64, timestamp: Duration) {
+        assert_eq!(
+            producer.try_publish(AdapterEvent::DeviceStateSnapshot {
+                device_id: DeviceId(id), timestamp, values: vec![],
+            }),
+            PublishOutcome::Published
+        );
+    }
+
+    fn start_session(producer: &mut super::SpscInputProducer, id: u64) {
+        connect(producer, id);
+        synchronize(producer, id, Duration::ZERO);
+    }
+
     #[test]
     fn rejects_zero_capacity() {
         assert_eq!(spsc_input_queue(0).err(), Some(TransportConfigError::ZeroCapacity));
@@ -286,6 +384,7 @@ mod tests {
             id: DeviceId(1), name: "x".repeat(129),
         });
         assert_eq!(producer.try_publish(oversized), PublishOutcome::InvalidEvent);
+        connect(&mut producer, 1);
         assert_eq!(
             producer.try_publish(event_with_axis(f32::NAN)),
             PublishOutcome::InvalidEvent
@@ -324,6 +423,7 @@ mod tests {
     #[test]
     fn rejects_inactive_duplicate_and_neutral_snapshot_controls() {
         let (mut producer, mut consumer) = spsc_input_queue(8).unwrap();
+        connect(&mut producer, 1);
         let snapshot = |values| AdapterEvent::DeviceStateSnapshot {
             device_id: DeviceId(1),
             timestamp: Duration::ZERO,
@@ -363,14 +463,14 @@ mod tests {
     #[test]
     fn overflow_is_reported_after_all_previously_published_events() {
         let (mut producer, mut consumer) = spsc_input_queue(2).unwrap();
-        assert_eq!(producer.try_publish(event(1)), PublishOutcome::Published);
-        assert_eq!(producer.try_publish(event(2)), PublishOutcome::Published);
-        assert_eq!(producer.try_publish(event(3)), PublishOutcome::OverflowSignaled);
+        connect(&mut producer, 1);
+        synchronize(&mut producer, 1, Duration::ZERO);
+        assert_eq!(producer.try_publish(event(1)), PublishOutcome::OverflowSignaled);
         assert!(producer.is_stopped());
         assert_eq!(producer.try_publish(event(4)), PublishOutcome::AlreadyStopped);
 
-        assert_eq!(sequence(consumer.try_pop().unwrap()), 1);
-        assert_eq!(sequence(consumer.try_pop().unwrap()), 2);
+        assert!(matches!(consumer.try_pop(), Some(AdapterEvent::DeviceConnected(_))));
+        assert!(matches!(consumer.try_pop(), Some(AdapterEvent::DeviceStateSnapshot { .. })));
         assert!(matches!(consumer.try_pop(), Some(AdapterEvent::BackendError { .. })));
         assert!(consumer.try_pop().is_none());
     }
@@ -378,13 +478,16 @@ mod tests {
     #[test]
     fn maximum_normal_capacity_keeps_one_reserved_error_slot() {
         let (mut producer, mut consumer) = spsc_input_queue(MAX_EVENT_CAPACITY).unwrap();
-        for n in 0..MAX_EVENT_CAPACITY as u64 {
+        start_session(&mut producer, 1);
+        for n in 0..(MAX_EVENT_CAPACITY as u64 - 2) {
             assert_eq!(producer.try_publish(event(n)), PublishOutcome::Published);
         }
         assert_eq!(producer.try_publish(event(MAX_EVENT_CAPACITY as u64)), PublishOutcome::OverflowSignaled);
         assert!(producer.is_stopped());
 
-        for expected in 0..MAX_EVENT_CAPACITY as u64 {
+        assert!(matches!(consumer.try_pop(), Some(AdapterEvent::DeviceConnected(_))));
+        assert!(matches!(consumer.try_pop(), Some(AdapterEvent::DeviceStateSnapshot { .. })));
+        for expected in 0..(MAX_EVENT_CAPACITY as u64 - 2) {
             assert_eq!(sequence(consumer.try_pop().unwrap()), expected);
         }
         assert!(matches!(consumer.try_pop(), Some(AdapterEvent::BackendError { .. })));
@@ -394,18 +497,71 @@ mod tests {
     #[test]
     fn backend_error_uses_reserved_slot_even_when_normal_queue_is_full() {
         let (mut producer, mut consumer) = spsc_input_queue(2).unwrap();
-        assert_eq!(producer.try_publish(event(1)), PublishOutcome::Published);
-        assert_eq!(producer.try_publish(event(2)), PublishOutcome::Published);
+        connect(&mut producer, 1);
+        synchronize(&mut producer, 1, Duration::ZERO);
         assert!(producer.fail_backend("backend disconnected"));
         assert!(!producer.fail_backend("duplicate error"));
 
-        assert_eq!(sequence(consumer.try_pop().unwrap()), 1);
-        assert_eq!(sequence(consumer.try_pop().unwrap()), 2);
+        assert!(matches!(consumer.try_pop(), Some(AdapterEvent::DeviceConnected(_))));
+        assert!(matches!(consumer.try_pop(), Some(AdapterEvent::DeviceStateSnapshot { .. })));
         assert!(matches!(
             consumer.try_pop(),
             Some(AdapterEvent::BackendError { message }) if message == "backend disconnected"
         ));
         assert!(consumer.try_pop().is_none());
+    }
+
+    #[test]
+    fn producer_enforces_connect_snapshot_live_and_disconnect_order() {
+        let (mut producer, mut consumer) = spsc_input_queue(16).unwrap();
+        assert_eq!(producer.try_publish(event(1)), PublishOutcome::InvalidEvent);
+        assert_eq!(
+            producer.try_publish(AdapterEvent::DeviceStateSnapshot {
+                device_id: DeviceId(1), timestamp: Duration::ZERO, values: vec![],
+            }),
+            PublishOutcome::InvalidEvent
+        );
+
+        connect(&mut producer, 1);
+        assert_eq!(producer.try_publish(event(1)), PublishOutcome::InvalidEvent);
+        synchronize(&mut producer, 1, Duration::from_millis(5));
+        assert_eq!(producer.try_publish(event(4)), PublishOutcome::InvalidEvent);
+        assert_eq!(producer.try_publish(event(5)), PublishOutcome::Published);
+
+        assert_eq!(
+            producer.try_publish(AdapterEvent::DeviceDisconnected { device_id: DeviceId(1) }),
+            PublishOutcome::Published
+        );
+        assert_eq!(producer.try_publish(event(6)), PublishOutcome::InvalidEvent);
+        assert_eq!(producer.try_publish(AdapterEvent::DeviceConnected(
+            crate::input_adapter::DeviceDescriptor { id: DeviceId(1), name: "reused".into() }
+        )), PublishOutcome::InvalidEvent);
+        assert!(matches!(consumer.try_pop(), Some(AdapterEvent::DeviceConnected(_))));
+        assert!(matches!(consumer.try_pop(), Some(AdapterEvent::DeviceStateSnapshot { .. })));
+        assert!(matches!(consumer.try_pop(), Some(AdapterEvent::Input { .. })));
+        assert!(matches!(consumer.try_pop(), Some(AdapterEvent::DeviceDisconnected { .. })));
+    }
+
+    #[test]
+    fn producer_rejects_non_monotonic_timestamps_and_non_increasing_device_ids() {
+        let (mut producer, mut consumer) = spsc_input_queue(16).unwrap();
+        start_session(&mut producer, 3);
+        assert_eq!(producer.try_publish(event(10)), PublishOutcome::Published);
+        assert_eq!(producer.try_publish(event(9)), PublishOutcome::InvalidEvent);
+        assert_eq!(producer.try_publish(AdapterEvent::DeviceConnected(
+            crate::input_adapter::DeviceDescriptor { id: DeviceId(2), name: "older".into() }
+        )), PublishOutcome::InvalidEvent);
+        assert_eq!(producer.try_publish(AdapterEvent::DeviceConnected(
+            crate::input_adapter::DeviceDescriptor { id: DeviceId(4), name: "newer".into() }
+        )), PublishOutcome::Published);
+        assert_eq!(producer.try_publish(AdapterEvent::DeviceStateSnapshot {
+            device_id: DeviceId(4), timestamp: Duration::from_millis(2), values: vec![],
+        }), PublishOutcome::Published);
+        assert_eq!(producer.try_publish(AdapterEvent::Input {
+            device_id: DeviceId(4), timestamp: Duration::from_millis(1),
+            value: InputValue::Button { input_id: "BTN_A".into(), pressed: true },
+        }), PublishOutcome::InvalidEvent);
+        assert!(matches!(consumer.try_pop(), Some(AdapterEvent::DeviceConnected(_))));
     }
 
     #[test]
@@ -446,6 +602,9 @@ mod tests {
     fn producer_and_consumer_preserve_fifo_across_threads() {
         const COUNT: u64 = 200;
         let (mut producer, mut consumer) = spsc_input_queue(MAX_EVENT_CAPACITY).unwrap();
+        start_session(&mut producer, 1);
+        assert!(matches!(consumer.try_pop(), Some(AdapterEvent::DeviceConnected(_))));
+        assert!(matches!(consumer.try_pop(), Some(AdapterEvent::DeviceStateSnapshot { .. })));
         let writer = thread::spawn(move || {
             for n in 0..COUNT {
                 assert_eq!(producer.try_publish(event(n)), PublishOutcome::Published);
