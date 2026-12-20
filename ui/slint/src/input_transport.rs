@@ -3,6 +3,7 @@
 //! Это изолированный host-прототип транспорта. Он не создаёт worker thread,
 //! не выбирает Linux API и пока не реализует handshake восстановления.
 use rtrb::{Consumer, Producer, RingBuffer};
+use std::collections::HashSet;
 use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 use crate::input_adapter::{AdapterEvent, MAX_CONTROL_ID_BYTES, MAX_DEVICE_NAME_BYTES, MAX_ERROR_MESSAGE_BYTES, MAX_SNAPSHOT_CONTROLS};
 
@@ -175,13 +176,36 @@ fn valid_control_value(value: &crate::input_adapter::InputValue) -> bool {
     }
 }
 
+fn valid_snapshot(values: &[crate::input_adapter::InputValue]) -> bool {
+    let mut seen = HashSet::with_capacity(values.len());
+    values.iter().all(|value| {
+        valid_control_value(value)
+            && match value {
+                crate::input_adapter::InputValue::Button { pressed, .. } => *pressed,
+                crate::input_adapter::InputValue::Axis { value, .. }
+                | crate::input_adapter::InputValue::Trigger { value, .. } => *value != 0.0,
+            }
+            && seen.insert(control_key(value))
+    })
+}
+
+fn control_key(value: &crate::input_adapter::InputValue) -> String {
+    match value {
+        crate::input_adapter::InputValue::Button { input_id, .. } => format!("button:{input_id}"),
+        crate::input_adapter::InputValue::Axis { axis_id, .. } => format!("axis:{axis_id}"),
+        crate::input_adapter::InputValue::Trigger { trigger_id, .. } => format!("trigger:{trigger_id}"),
+    }
+}
+
 fn event_within_payload_limits(event: &AdapterEvent) -> bool {
     match event {
         AdapterEvent::DeviceConnected(device) => {
             !device.name.trim().is_empty() && bounded_string(&device.name, MAX_DEVICE_NAME_BYTES)
         }
         AdapterEvent::DeviceStateSnapshot { values, .. } => {
-            values.len() <= MAX_SNAPSHOT_CONTROLS && values.capacity() <= MAX_SNAPSHOT_CONTROLS && values.iter().all(valid_control_value)
+            values.len() <= MAX_SNAPSHOT_CONTROLS
+                && values.capacity() <= MAX_SNAPSHOT_CONTROLS
+                && valid_snapshot(values)
         }
         AdapterEvent::Input { value, .. } => valid_control_value(value),
         AdapterEvent::DeviceError { message, .. } => bounded_string(message, MAX_ERROR_MESSAGE_BYTES),
@@ -283,6 +307,45 @@ mod tests {
         };
         assert_eq!(producer.try_publish(oversized_snapshot), PublishOutcome::InvalidEvent);
         assert!(consumer.try_pop().is_none());
+    }
+
+    #[test]
+    fn rejects_inactive_duplicate_and_neutral_snapshot_controls() {
+        let (mut producer, mut consumer) = spsc_input_queue(8).unwrap();
+        let snapshot = |values| AdapterEvent::DeviceStateSnapshot {
+            device_id: DeviceId(1),
+            timestamp: Duration::ZERO,
+            values,
+        };
+
+        assert_eq!(
+            producer.try_publish(snapshot(vec![
+                InputValue::Button { input_id: "BTN_A".into(), pressed: false },
+            ])),
+            PublishOutcome::InvalidEvent
+        );
+        assert_eq!(
+            producer.try_publish(snapshot(vec![
+                InputValue::Axis { axis_id: "STICK_X".into(), value: 0.0 },
+            ])),
+            PublishOutcome::InvalidEvent
+        );
+        assert_eq!(
+            producer.try_publish(snapshot(vec![
+                InputValue::Button { input_id: "BTN_A".into(), pressed: true },
+                InputValue::Button { input_id: "BTN_A".into(), pressed: true },
+            ])),
+            PublishOutcome::InvalidEvent
+        );
+        assert_eq!(
+            producer.try_publish(snapshot(vec![
+                InputValue::Axis { axis_id: "STICK_X".into(), value: 0.5 },
+                InputValue::Axis { axis_id: "STICK_X".into(), value: -0.5 },
+            ])),
+            PublishOutcome::InvalidEvent
+        );
+        assert!(consumer.try_pop().is_none());
+        assert!(!producer.is_stopped());
     }
 
     #[test]
