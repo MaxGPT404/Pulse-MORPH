@@ -344,8 +344,12 @@ mod tests {
     use std::{thread, time::Duration};
 
     fn event(sequence: u64) -> AdapterEvent {
+        event_for(DeviceId(1), sequence)
+    }
+
+    fn event_for(device_id: DeviceId, sequence: u64) -> AdapterEvent {
         AdapterEvent::Input {
-            device_id: DeviceId(1),
+            device_id,
             timestamp: Duration::from_millis(sequence),
             value: InputValue::Axis { axis_id: "STICK_LEFT_X".into(), value: 0.0 },
         }
@@ -577,8 +581,8 @@ mod tests {
     fn producer_rejects_non_monotonic_timestamps_and_non_increasing_device_ids() {
         let (mut producer, mut consumer) = spsc_input_queue(16).unwrap();
         start_session(&mut producer, 3);
-        assert_eq!(producer.try_publish(event(10)), PublishOutcome::Published);
-        assert_eq!(producer.try_publish(event(9)), PublishOutcome::InvalidEvent);
+        assert_eq!(producer.try_publish(event_for(DeviceId(3), 10)), PublishOutcome::Published);
+        assert_eq!(producer.try_publish(event_for(DeviceId(3), 9)), PublishOutcome::InvalidEvent);
         assert_eq!(producer.try_publish(AdapterEvent::DeviceConnected(
             crate::input_adapter::DeviceDescriptor { id: DeviceId(2), name: "older".into() }
         )), PublishOutcome::InvalidEvent);
