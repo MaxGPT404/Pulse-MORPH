@@ -130,6 +130,18 @@ impl SpscInputProducer {
     }
 }
 
+impl crate::input_adapter::InputAdapter for SpscInputConsumer {
+    fn poll_event(&mut self) -> Option<AdapterEvent> {
+        self.try_pop()
+    }
+
+    /// InputRuntime не владеет worker thread: shutdown только сигнализирует
+    /// producer о необходимости остановиться и освободить native handles.
+    fn shutdown(&mut self) {
+        self.request_shutdown();
+    }
+}
+
 impl SpscInputConsumer {
     /// Возвращает самое старое событие в общей FIFO-очереди.
     /// BackendError следует за всеми событиями, опубликованными до отказа.
