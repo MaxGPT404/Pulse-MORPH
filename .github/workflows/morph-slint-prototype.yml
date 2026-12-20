@@ -1,46 +1,55 @@
-name: MORPH Slint Host Prototype
+name: MORPH CI / Slint Host
 
 'on':
   push:
     branches:
-      - main
+      - '**'
     paths:
       - "ui/slint/**"
       - ".github/workflows/morph-slint-prototype.yml"
   pull_request:
+    types:
+      - opened
+      - reopened
+      - ready_for_review
     paths:
       - "ui/slint/**"
       - ".github/workflows/morph-slint-prototype.yml"
+
+# Новый коммит отменяет устаревшую проверку той же ветки.
+concurrency:
+  group: morph-slint-${{ github.event.pull_request.head.ref || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  build:
-    name: Build Slint Rust host prototype
+  verify:
+    name: Тесты и release-сборка Slint host
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
     steps:
-      - name: Get source code
+      - name: Получить исходный код
         uses: actions/checkout@v4
 
-      - name: Install Linux build dependencies
+      - name: Установить системные зависимости Linux
         run: |
           sudo apt-get update
           sudo apt-get install -y libwayland-dev libxkbcommon-dev libfontconfig1-dev libfreetype-dev
 
-      - name: Install stable Rust
+      - name: Установить стабильный Rust
         uses: dtolnay/rust-toolchain@stable
 
       # Сохраняем Cargo registry, git dependencies и target между запусками.
-      - name: Cache Rust dependencies and build artifacts
+      - name: Кэшировать зависимости и артефакты Rust
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: ui/slint -> target
 
-      - name: Test Slint prototype
+      - name: Выполнить тесты Slint-прототипа
         run: cargo test --manifest-path ui/slint/Cargo.toml
 
-      - name: Build Slint prototype
+      - name: Собрать Slint-прототип в release
         run: cargo build --release --manifest-path ui/slint/Cargo.toml
