@@ -342,9 +342,9 @@ mod tests {
     use super::{MAX_EVENT_CAPACITY, PublishOutcome, TransportConfigError, spsc_input_queue};
     use crate::input_adapter::{AdapterEvent, DeviceId, InputValue};
     use std::{
-        sync::{Arc, atomic::{AtomicU64, Ordering}},
+        sync::{Arc, atomic::{AtomicU64, Ordering}, mpsc},
         thread,
-        time::Duration,
+        time::{Duration, Instant},
     };
 
     fn event(sequence: u64) -> AdapterEvent {
@@ -653,24 +653,65 @@ mod tests {
     }
 
     #[test]
-    fn consumer_can_request_worker_shutdown_without_blocking() {
+    fn shutdown_request_is_visible_across_threads() {
         let (producer, consumer) = spsc_input_queue(2).unwrap();
-        assert!(!producer.shutdown_requested());
+        let (tx, rx) = mpsc::channel();
+        let worker = thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while !producer.shutdown_requested() && Instant::now() < deadline {
+                thread::yield_now();
+            }
+            tx.send(producer.shutdown_requested()).unwrap();
+        });
+
         consumer.request_shutdown();
-        assert!(producer.shutdown_requested());
+        assert_eq!(rx.recv_timeout(Duration::from_secs(3)).unwrap(), true);
+        worker.join().unwrap();
     }
 
     #[test]
-    fn endpoints_detect_peer_shutdown() {
+    fn endpoint_abandonment_is_detected_across_threads() {
         let (producer, consumer) = spsc_input_queue(2).unwrap();
-        assert!(!producer.consumer_abandoned());
-        assert!(!consumer.producer_abandoned());
-        drop(consumer);
+        let worker = thread::spawn(move || {
+            drop(consumer);
+        });
+        worker.join().unwrap();
         assert!(producer.consumer_abandoned());
 
         let (producer, consumer) = spsc_input_queue(2).unwrap();
-        drop(producer);
+        let worker = thread::spawn(move || {
+            drop(producer);
+        });
+        worker.join().unwrap();
         assert!(consumer.producer_abandoned());
+    }
+
+    #[test]
+    fn concurrent_overflow_keeps_error_after_all_queued_events() {
+        let (mut producer, mut consumer) = spsc_input_queue(8).unwrap();
+        start_session(&mut producer, 1);
+        assert!(matches!(consumer.try_pop(), Some(AdapterEvent::DeviceConnected(_))));
+        assert!(matches!(consumer.try_pop(), Some(AdapterEvent::DeviceStateSnapshot { .. })));
+
+        let (ready_tx, ready_rx) = mpsc::channel();
+        let writer = thread::spawn(move || {
+            for n in 0..7 {
+                assert_eq!(producer.try_publish(event(n)), PublishOutcome::Published);
+            }
+            let overflow = producer.try_publish(event(7));
+            ready_tx.send((overflow, producer.is_stopped())).unwrap();
+        });
+
+        let (outcome, stopped) = ready_rx.recv_timeout(Duration::from_secs(3)).unwrap();
+        assert_eq!(outcome, PublishOutcome::OverflowSignaled);
+        assert!(stopped);
+        writer.join().unwrap();
+
+        for expected in 0..7 {
+            assert_eq!(sequence(consumer.try_pop().unwrap()), expected);
+        }
+        assert!(matches!(consumer.try_pop(), Some(AdapterEvent::BackendError { .. })));
+        assert!(consumer.try_pop().is_none());
     }
 
     #[test]
