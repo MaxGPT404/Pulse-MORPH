@@ -9,11 +9,7 @@ name: MORPH Slint Host Prototype
       - opened
       - reopened
       - ready_for_review
-
-# Новый коммит отменяет устаревшую проверку той же ветки.
-concurrency:
-  group: morph-slint-${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: true
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -51,6 +47,9 @@ jobs:
     name: Build Slint Rust host prototype
     needs: changes
     if: needs.changes.outputs.slint == 'true'
+    concurrency:
+      group: morph-slint-${{ github.head_ref || github.ref_name }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
