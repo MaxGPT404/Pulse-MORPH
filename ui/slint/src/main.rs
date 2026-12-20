@@ -13,6 +13,8 @@ mod input_adapter;
 #[cfg_attr(not(test), allow(dead_code))]
 mod input_transport;
 #[cfg_attr(not(test), allow(dead_code))]
+mod input_notifier;
+#[cfg_attr(not(test), allow(dead_code))]
 mod input_event_processor;
 #[cfg_attr(not(test), allow(dead_code))]
 mod input_event_dispatcher;
