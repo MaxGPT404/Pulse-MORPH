@@ -130,9 +130,10 @@ pub struct InputQueueDiagnostics {
 }
 
 const INPUT_QUEUE_CAPACITY: usize = 256;
-const MAX_DEVICE_NAME_BYTES: usize = 128;
-const MAX_CONTROL_ID_BYTES: usize = 64;
-const MAX_ERROR_MESSAGE_BYTES: usize = 256;
+pub(crate) const MAX_DEVICE_NAME_BYTES: usize = 128;
+pub(crate) const MAX_CONTROL_ID_BYTES: usize = 64;
+pub(crate) const MAX_ERROR_MESSAGE_BYTES: usize = 256;
+pub(crate) const MAX_SNAPSHOT_CONTROLS: usize = 128;
 
 #[derive(Default)]
 struct BoundedEventQueue {

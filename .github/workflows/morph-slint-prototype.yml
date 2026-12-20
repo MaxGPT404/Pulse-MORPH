@@ -2,43 +2,77 @@ name: MORPH Slint Host Prototype
 
 'on':
   push:
-    paths:
-      - "ui/slint/**"
-      - ".github/workflows/morph-slint-prototype.yml"
+    branches:
+      - '**'
   pull_request:
-    paths:
-      - "ui/slint/**"
-      - ".github/workflows/morph-slint-prototype.yml"
+    types:
+      - opened
+      - reopened
+      - ready_for_review
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  build:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      slint: ${{ steps.filter.outputs.slint }}
+    steps:
+      - name: Получить историю для сравнения изменений
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Определить, затронут ли Slint host
+        id: filter
+        env:
+          BASE_SHA: ${{ github.event.before || github.event.pull_request.base.sha }}
+        run: |
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then
+            BASE_SHA="$(git merge-base origin/main HEAD)"
+          fi
+
+          git diff --name-only "$BASE_SHA" "$GITHUB_SHA" > changed-files.txt
+          cat changed-files.txt
+
+          if grep -Eq '^(ui/slint/|\.github/workflows/morph-slint-prototype\.yml$)' changed-files.txt; then
+            echo "slint=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "slint=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  verify:
     name: Build Slint Rust host prototype
+    needs: changes
+    if: needs.changes.outputs.slint == 'true'
+    concurrency:
+      group: morph-slint-${{ github.head_ref || github.ref_name }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
     steps:
-      - name: Get source code
+      - name: Получить исходный код
         uses: actions/checkout@v4
 
-      - name: Install Linux build dependencies
+      - name: Установить системные зависимости Linux
         run: |
           sudo apt-get update
           sudo apt-get install -y libwayland-dev libxkbcommon-dev libfontconfig1-dev libfreetype-dev
 
-      - name: Install stable Rust
+      - name: Установить стабильный Rust
         uses: dtolnay/rust-toolchain@stable
 
       # Сохраняем Cargo registry, git dependencies и target между запусками.
-      - name: Cache Rust dependencies and build artifacts
+      - name: Кэшировать зависимости и артефакты Rust
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: ui/slint -> target
 
-      - name: Test Slint prototype
+      - name: Выполнить тесты Slint-прототипа
         run: cargo test --manifest-path ui/slint/Cargo.toml
 
-      - name: Build Slint prototype
+      - name: Собрать Slint-прототип в release
         run: cargo build --release --manifest-path ui/slint/Cargo.toml
