@@ -36,8 +36,8 @@
       "weight": 20,
       "completion": 30,
       "status": "in_progress",
-      "result": "Есть проверяемые модели MORPH, HAL, ввода, режимов и приложений; Slint + Rust host-прототип. FakeInputAdapter и InputRuntime покрывают bounded FIFO, диагностику, восстановление и DeviceStateSnapshot. В PR #30 добавлен SPSC-транспорт на rtrb 0.4.1 с producer-side lifecycle gate, FIFO-резервом BackendError, shutdown-сигналом и закрытием endpoint. CI run 50635860538 подтвердил базовый InputWakeupGate; run 50636378743 подтвердил notify_slint на slint::invoke_from_event_loop, пять новых межпоточных тестов и release-сборку. Реальное закрытие Slint event loop, worker thread, join lifecycle и Linux backend ещё не реализованы.",
-      "next": "Добавить интеграционную проверку callback и закрытия реального Slint event loop; затем спроектировать fake worker и безопасный shutdown/join."
+      "result": "Есть проверяемые модели MORPH, HAL, ввода, режимов и приложений; Slint + Rust host-прототип. FakeInputAdapter и InputRuntime покрывают bounded FIFO, диагностику, восстановление и DeviceStateSnapshot. В PR #30 SPSC-транспорт на rtrb 0.4.1 с producer-side lifecycle gate, FIFO-резервом BackendError, shutdown-сигналом и закрытием endpoint прошёл host CI. InputWakeupGate, адаптер notify_slint и пять конкурентных тестов прошли CI run 50636378743 вместе с release-сборкой. Добавлен fake-worker lifecycle: supervisor владеет JoinHandle, shutdown использует Mutex + Condvar, предусмотрены panic/error reporting и неблокирующий UI handle; новые тесты ожидают CI run 50636860254. Реальная интеграция worker с SPSC, закрытие Slint event loop и Linux backend ещё не выполнены.",
+      "next": "Дождаться CI run 50636860254; затем связать worker completion с notifier и интегрировать SPSC producer в worker."
     },
     {
       "id": "electronics",
@@ -76,8 +76,8 @@
       "next": "Собрать и документировать минимально работающую версию MORPH."
     }
   ],
-  "current_milestone": "SPSC-транспорт и notifier прошли host CI; пять конкурентных тестов и адаптер Slint подтверждены run 50636378743",
-  "next_milestone": "Проверить реальный Slint event loop и закрытие приложения, затем реализовать тестируемый worker lifecycle",
+  "current_milestone": "Notifier и пять конкурентных тестов прошли CI; fake-worker lifecycle добавлен и ожидает run 50636860254",
+  "next_milestone": "Подтвердить fake-worker CI, связать worker completion с Slint notifier и SPSC producer",
   "blockers": [
     "Не подтверждена точная ревизия Radxa CM5 IO Board и остаётся расхождение в документации 40-pin GPIO.",
     "Не выбран окончательный вычислительный модуль и его SKU.",
