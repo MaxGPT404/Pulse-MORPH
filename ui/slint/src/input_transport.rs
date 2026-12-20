@@ -445,6 +445,8 @@ mod tests {
             }),
             PublishOutcome::InvalidEvent
         );
+        assert!(matches!(consumer.try_pop(), Some(AdapterEvent::DeviceConnected(_))));
+        assert!(matches!(consumer.try_pop(), Some(AdapterEvent::DeviceStateSnapshot { .. })));
         assert!(consumer.try_pop().is_none());
     }
 
@@ -484,6 +486,7 @@ mod tests {
             ])),
             PublishOutcome::InvalidEvent
         );
+        assert!(matches!(consumer.try_pop(), Some(AdapterEvent::DeviceConnected(_))));
         assert!(consumer.try_pop().is_none());
         assert!(!producer.is_stopped());
     }
