@@ -45,6 +45,15 @@ struct ProducerSession {
     last_timestamp: Option<Duration>,
 }
 
+#[derive(Clone, Copy, Debug)]
+enum ProducerTransition {
+    Connect(crate::input_adapter::DeviceId),
+    Snapshot(crate::input_adapter::DeviceId, Duration),
+    Input(crate::input_adapter::DeviceId, Duration),
+    End(crate::input_adapter::DeviceId),
+    None,
+}
+
 /// Единственный consumer. Его методы не ожидают появления событий.
 pub struct SpscInputConsumer {
     events: Consumer<AdapterEvent>,
@@ -100,9 +109,10 @@ impl SpscInputProducer {
             self.publish_emergency_error("input event transport overflow".to_owned());
             return PublishOutcome::OverflowSignaled;
         }
-        match self.events.push(event.clone()) {
+        let transition = Self::transition_for(&event);
+        match self.events.push(event) {
             Ok(()) => {
-                self.record_published_event(&event);
+                self.apply_transition(transition);
                 PublishOutcome::Published
             }
             Err(_) => {
@@ -142,32 +152,49 @@ impl SpscInputProducer {
         }
     }
 
-    /// Обновляет producer-side состояние только после успешной публикации.
-    fn record_published_event(&mut self, event: &AdapterEvent) {
+    /// Подготавливает компактное изменение состояния до перемещения события в очередь.
+    fn transition_for(event: &AdapterEvent) -> ProducerTransition {
         use crate::input_adapter::AdapterEvent as Event;
         match event {
-            Event::DeviceConnected(device) => {
-                self.highest_device_id = Some(device.id);
-                self.sessions.insert(device.id, ProducerSession {
+            Event::DeviceConnected(device) => ProducerTransition::Connect(device.id),
+            Event::DeviceStateSnapshot { device_id, timestamp, .. } => {
+                ProducerTransition::Snapshot(*device_id, *timestamp)
+            }
+            Event::Input { device_id, timestamp, .. } => {
+                ProducerTransition::Input(*device_id, *timestamp)
+            }
+            Event::DeviceDisconnected { device_id } | Event::DeviceError { device_id, .. } => {
+                ProducerTransition::End(*device_id)
+            }
+            Event::BackendError { .. } | Event::BackendRecovered => ProducerTransition::None,
+        }
+    }
+
+    /// Применяет изменение состояния только после успешной публикации.
+    fn apply_transition(&mut self, transition: ProducerTransition) {
+        match transition {
+            ProducerTransition::Connect(device_id) => {
+                self.highest_device_id = Some(device_id);
+                self.sessions.insert(device_id, ProducerSession {
                     awaiting_snapshot: true,
                     last_timestamp: None,
                 });
             }
-            Event::DeviceStateSnapshot { device_id, timestamp, .. } => {
-                if let Some(session) = self.sessions.get_mut(device_id) {
+            ProducerTransition::Snapshot(device_id, timestamp) => {
+                if let Some(session) = self.sessions.get_mut(&device_id) {
                     session.awaiting_snapshot = false;
-                    session.last_timestamp = Some(*timestamp);
+                    session.last_timestamp = Some(timestamp);
                 }
             }
-            Event::Input { device_id, timestamp, .. } => {
-                if let Some(session) = self.sessions.get_mut(device_id) {
-                    session.last_timestamp = Some(*timestamp);
+            ProducerTransition::Input(device_id, timestamp) => {
+                if let Some(session) = self.sessions.get_mut(&device_id) {
+                    session.last_timestamp = Some(timestamp);
                 }
             }
-            Event::DeviceDisconnected { device_id } | Event::DeviceError { device_id, .. } => {
-                self.sessions.remove(device_id);
+            ProducerTransition::End(device_id) => {
+                self.sessions.remove(&device_id);
             }
-            Event::BackendError { .. } | Event::BackendRecovered => {}
+            ProducerTransition::None => {}
         }
     }
 
@@ -275,11 +302,11 @@ fn valid_snapshot(values: &[crate::input_adapter::InputValue]) -> bool {
     })
 }
 
-fn control_key(value: &crate::input_adapter::InputValue) -> String {
+fn control_key(value: &crate::input_adapter::InputValue) -> (u8, &str) {
     match value {
-        crate::input_adapter::InputValue::Button { input_id, .. } => format!("button:{input_id}"),
-        crate::input_adapter::InputValue::Axis { axis_id, .. } => format!("axis:{axis_id}"),
-        crate::input_adapter::InputValue::Trigger { trigger_id, .. } => format!("trigger:{trigger_id}"),
+        crate::input_adapter::InputValue::Button { input_id, .. } => (0, input_id),
+        crate::input_adapter::InputValue::Axis { axis_id, .. } => (1, axis_id),
+        crate::input_adapter::InputValue::Trigger { trigger_id, .. } => (2, trigger_id),
     }
 }
 
