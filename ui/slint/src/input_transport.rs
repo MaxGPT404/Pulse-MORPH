@@ -346,7 +346,7 @@ mod tests {
     fn event(sequence: u64) -> AdapterEvent {
         AdapterEvent::Input {
             device_id: DeviceId(1),
-            timestamp: Duration::from_nanos(sequence),
+            timestamp: Duration::from_millis(sequence),
             value: InputValue::Axis { axis_id: "STICK_LEFT_X".into(), value: 0.0 },
         }
     }
@@ -361,7 +361,7 @@ mod tests {
 
     fn sequence(event: AdapterEvent) -> u64 {
         match event {
-            AdapterEvent::Input { timestamp, .. } => timestamp.as_nanos() as u64,
+            AdapterEvent::Input { timestamp, .. } => timestamp.as_millis() as u64,
             other => panic!("ожидалось Input, получено {other:?}"),
         }
     }
