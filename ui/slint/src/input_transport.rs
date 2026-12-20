@@ -341,7 +341,11 @@ fn bound_message(message: String) -> String {
 mod tests {
     use super::{MAX_EVENT_CAPACITY, PublishOutcome, TransportConfigError, spsc_input_queue};
     use crate::input_adapter::{AdapterEvent, DeviceId, InputValue};
-    use std::{thread, time::Duration};
+    use std::{
+        sync::{Arc, atomic::{AtomicU64, Ordering}},
+        thread,
+        time::Duration,
+    };
 
     fn event(sequence: u64) -> AdapterEvent {
         event_for(DeviceId(1), sequence)
@@ -634,14 +638,23 @@ mod tests {
     }
 
     #[test]
-    fn producer_and_consumer_preserve_fifo_across_threads() {
-        const COUNT: u64 = 200;
+    fn producer_and_consumer_preserve_fifo_under_sustained_concurrent_load() {
+        const COUNT: u64 = 20_000;
+        const MAX_IN_FLIGHT: u64 = 128;
         let (mut producer, mut consumer) = spsc_input_queue(MAX_EVENT_CAPACITY).unwrap();
         start_session(&mut producer, 1);
         assert!(matches!(consumer.try_pop(), Some(AdapterEvent::DeviceConnected(_))));
         assert!(matches!(consumer.try_pop(), Some(AdapterEvent::DeviceStateSnapshot { .. })));
+
+        // Ограничиваем число неподтверждённых событий: тест проверяет длительную
+        // конкурентную работу, но не превращает штатный overflow в случайность.
+        let consumed = Arc::new(AtomicU64::new(0));
+        let producer_ack = Arc::clone(&consumed);
         let writer = thread::spawn(move || {
             for n in 0..COUNT {
+                while n.saturating_sub(producer_ack.load(Ordering::Acquire)) >= MAX_IN_FLIGHT {
+                    thread::yield_now();
+                }
                 assert_eq!(producer.try_publish(event(n)), PublishOutcome::Published);
             }
         });
@@ -650,6 +663,7 @@ mod tests {
             loop {
                 if let Some(actual) = consumer.try_pop() {
                     assert_eq!(sequence(actual), expected);
+                    consumed.store(expected + 1, Ordering::Release);
                     break;
                 }
                 thread::yield_now();
