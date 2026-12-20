@@ -3,8 +3,8 @@
 <!-- MORPH_PROGRESS_START -->
 **Общий прогресс: 21%**  ██░░░░░░░░
 
-**Сейчас:** SPSC-транспорт и notifier прошли host CI; пять конкурентных тестов и адаптер Slint подтверждены run 50636378743  
-**Следующая контрольная точка:** Проверить реальный Slint event loop и закрытие приложения, затем реализовать тестируемый worker lifecycle  
+**Сейчас:** Notifier и пять конкурентных тестов прошли CI; fake-worker lifecycle добавлен и ожидает run 50636860254  
+**Следующая контрольная точка:** Подтвердить fake-worker CI, связать worker completion с Slint notifier и SPSC producer  
 [Подробная шкала и критерии](Прогресс%20проекта.md)
 <!-- MORPH_PROGRESS_END -->
 
