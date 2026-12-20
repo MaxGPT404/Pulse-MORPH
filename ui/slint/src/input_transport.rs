@@ -412,6 +412,13 @@ mod tests {
         });
         assert_eq!(producer.try_publish(oversized), PublishOutcome::InvalidEvent);
         connect(&mut producer, 1);
+        let oversized_snapshot = AdapterEvent::DeviceStateSnapshot {
+            device_id: DeviceId(1),
+            timestamp: Duration::ZERO,
+            values: Vec::with_capacity(129),
+        };
+        assert_eq!(producer.try_publish(oversized_snapshot), PublishOutcome::InvalidEvent);
+        synchronize(&mut producer, 1, Duration::ZERO);
         assert_eq!(
             producer.try_publish(event_with_axis(f32::NAN)),
             PublishOutcome::InvalidEvent
@@ -438,12 +445,6 @@ mod tests {
             }),
             PublishOutcome::InvalidEvent
         );
-        let oversized_snapshot = AdapterEvent::DeviceStateSnapshot {
-            device_id: DeviceId(1),
-            timestamp: Duration::ZERO,
-            values: Vec::with_capacity(129),
-        };
-        assert_eq!(producer.try_publish(oversized_snapshot), PublishOutcome::InvalidEvent);
         assert!(consumer.try_pop().is_none());
     }
 
