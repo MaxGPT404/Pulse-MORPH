@@ -1,32 +1,56 @@
-name: MORPH CI / Slint Host
+name: MORPH Slint Host Prototype
 
 'on':
   push:
     branches:
       - '**'
-    paths:
-      - "ui/slint/**"
-      - ".github/workflows/morph-slint-prototype.yml"
   pull_request:
     types:
       - opened
       - reopened
       - ready_for_review
-    paths:
-      - "ui/slint/**"
-      - ".github/workflows/morph-slint-prototype.yml"
 
 # Новый коммит отменяет устаревшую проверку той же ветки.
 concurrency:
-  group: morph-slint-${{ github.event.pull_request.head.ref || github.ref }}
+  group: morph-slint-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      slint: ${{ steps.filter.outputs.slint }}
+    steps:
+      - name: Получить историю для сравнения изменений
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Определить, затронут ли Slint host
+        id: filter
+        env:
+          BASE_SHA: ${{ github.event.before || github.event.pull_request.base.sha }}
+        run: |
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then
+            BASE_SHA="$(git merge-base origin/main HEAD)"
+          fi
+
+          git diff --name-only "$BASE_SHA" "$GITHUB_SHA" > changed-files.txt
+          cat changed-files.txt
+
+          if grep -Eq '^(ui/slint/|\.github/workflows/morph-slint-prototype\.yml$)' changed-files.txt; then
+            echo "slint=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "slint=false" >> "$GITHUB_OUTPUT"
+          fi
+
   verify:
-    name: Тесты и release-сборка Slint host
+    name: Build Slint Rust host prototype
+    needs: changes
+    if: needs.changes.outputs.slint == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
