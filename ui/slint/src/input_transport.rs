@@ -695,10 +695,10 @@ mod tests {
 
         let (ready_tx, ready_rx) = mpsc::channel();
         let writer = thread::spawn(move || {
-            for n in 0..7 {
+            for n in 0..8 {
                 assert_eq!(producer.try_publish(event(n)), PublishOutcome::Published);
             }
-            let overflow = producer.try_publish(event(7));
+            let overflow = producer.try_publish(event(8));
             ready_tx.send((overflow, producer.is_stopped())).unwrap();
         });
 
@@ -707,7 +707,7 @@ mod tests {
         assert!(stopped);
         writer.join().unwrap();
 
-        for expected in 0..7 {
+        for expected in 0..8 {
             assert_eq!(sequence(consumer.try_pop().unwrap()), expected);
         }
         assert!(matches!(consumer.try_pop(), Some(AdapterEvent::BackendError { .. })));
